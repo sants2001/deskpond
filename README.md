@@ -6,6 +6,8 @@
 
 A ripple appears over your desktop. Click to fish, or let it drift away.
 
+[**fishdesk.app**](https://fishdesk.app/) · [Watch gameplay](https://fishdesk.app/media/Deskpond-preview.mp4) · [Installation help](https://fishdesk.app/support) · [Privacy](https://fishdesk.app/privacy)
+
 <img src="Media/aquarium.gif" width="740" alt="A clownfish ducks behind a shipwreck and reappears while a turtle and a whale shark swim past.">
 
 | Download | Requirements | Size |
