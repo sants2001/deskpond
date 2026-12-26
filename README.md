@@ -8,20 +8,20 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 
 <img src="Media/aquarium.gif" width="740" alt="A clownfish ducks behind a shipwreck and reappears while a turtle and a whale shark swim past.">
 
-[**Download Deskpond 1.10 for Mac**](https://github.com/sants2001/deskpond/releases/download/v1.10.0/Deskpond-1.10.0-macOS-arm64.zip) · [Release notes](https://github.com/sants2001/deskpond/releases/tag/v1.10.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
+[**Download Deskpond 1.11 for Mac**](https://github.com/sants2001/deskpond/releases/download/v1.11.0/Deskpond-1.11.0-macOS-arm64.zip) · [Release notes](https://github.com/sants2001/deskpond/releases/tag/v1.11.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
-Free · Single player · **12.34 MB download · 13.22 MB unzipped**
+Free · Single player · **12.35 MB download · 13.24 MB unzipped**
 
 </div>
 
 Requires a Mac with Apple silicon (M1 or later) running macOS 13 Ventura or later. This build doesn’t run on Intel Macs, Windows, Linux, iPhone, iPad or Android.
 
-> The Mac download is signed with Developer ID and notarized by Apple. Unzip it, drag **Deskpond** to **Applications**, then open it. macOS may ask you to confirm the first launch. If you tried the earlier 1.10 preview, quit it before replacing the app. Your collection stays on this Mac.
+> The Mac download is signed with Developer ID and notarized by Apple. Unzip it, drag **Deskpond** to **Applications**, then open it. macOS may ask you to confirm the first launch. If you’re updating, quit Deskpond before replacing the app. Your collection stays on this Mac.
 
 ## Your first catch
 
 1. Open Deskpond and select **Show my first ripple**. After that, look for the little bobber in your menu bar.
-2. Click a ripple and follow the prompt. Track the fish, match the rings, pop bubbles, or stop the dial on gold. Each round is worth up to 500 points.
+2. Click a ripple and follow the prompt. Track the fish, match the rings, pop bubbles, or stop the reel’s arrow on gold. Each round is worth up to 500 points.
 3. Check **Journal** for your catch history, record lengths and creature facts. Spend coins in **Tackle** on rods, floats and aquarium scenery. A perfect round doubles the fish payout before rank rewards.
 
 <p align="center">
@@ -30,6 +30,12 @@ Requires a Mac with Apple silicon (M1 or later) running macOS 13 Ventura or late
 </p>
 
 **Want a quick round?** Choose **Practice** in the menu bar to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
+
+**Try the new reel** in **Practice → Gold Dial**. Watch the arrow on the crank and tap as it crosses the gold section.
+
+<p align="center">
+  <img src="Media/reel.png" width="540" alt="Gold Dial with a cork rod, a turning crank and a red bobber.">
+</p>
 
 ## Move the aquarium anywhere on your screen
 
