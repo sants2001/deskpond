@@ -75,6 +75,16 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 
 </details>
 
+## Windows privacy
+
+Deskpond for Windows works offline without a player account. The game does not collect or send personal information to the developer or third parties. It has no ads, analytics or telemetry.
+
+Deskpond checks the pointer position and available desktop space to place ripples. It uses the local clock for fishing pools, quiet hours and catch times. It does not record your screen or track what you do in other apps.
+
+Your catch history, scores, coins, gear, settings and aquarium layout stay on your PC in `%LOCALAPPDATA%\Deskpond`. To erase your progress, quit Deskpond from the system tray and delete `save.xml`, `save.xml.bak` and `save.xml.new` if present in that folder. This also removes the backup. Starting the game again creates a fresh save.
+
+For support or privacy questions, [open a GitHub issue](https://github.com/sants2001/deskpond/issues). Issues are public. Leave out personal details, private screenshots and save files. Microsoft Store downloads and GitHub support are separate from gameplay and subject to those services’ own privacy policies.
+
 ## Build locally
 
 **Mac** · With Xcode and the macOS SDK installed, run these commands from the repository root.
