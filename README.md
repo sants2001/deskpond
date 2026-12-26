@@ -2,25 +2,40 @@
 
 # Deskpond
 
-**A little fishing game that lives in your Mac menu bar.**
+**A little desktop fishing game for Mac and Windows.**
 
 A ripple appears over your desktop. Click to fish, or let it drift away.
 
 <img src="Media/aquarium.gif" width="740" alt="A clownfish ducks behind a shipwreck and reappears while a turtle and a whale shark swim past.">
 
-[**Download Deskpond 1.11 for Mac**](https://github.com/sants2001/deskpond/releases/download/v1.11.0/Deskpond-1.11.0-macOS-arm64.zip) · [Release notes](https://github.com/sants2001/deskpond/releases/tag/v1.11.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
+| Download | Requirements | Size |
+| --- | --- | --- |
+| [Mac · Universal](https://github.com/sants2001/deskpond/releases/download/v1.12.0/Deskpond-1.12.0-macOS-universal.zip) | Intel or Apple silicon, macOS 13+ | 12.62 MB |
+| [Windows · x64 preview](https://github.com/sants2001/deskpond/releases/download/v1.12.0/Deskpond-1.12.0-Windows-x64-preview.zip) | 64-bit Windows 10 or 11 with .NET Framework 4.8 or newer | 12.12 MB |
 
-Free · Single player · **12.35 MB download · 13.24 MB unzipped**
+Free · Single player · [Release notes and checksums](https://github.com/sants2001/deskpond/releases/tag/v1.12.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
 </div>
 
-Requires a Mac with Apple silicon (M1 or later) running macOS 13 Ventura or later. This build doesn’t run on Intel Macs, Windows, Linux, iPhone, iPad or Android.
+**Mac** · The universal download is signed with Developer ID and notarized by Apple. Quit any older copy, unzip Deskpond, then drag it to Applications. Find the bobber in the menu bar.
 
-> The Mac download is signed with Developer ID and notarized by Apple. Unzip it, drag **Deskpond** to **Applications**, then open it. macOS may ask you to confirm the first launch. If you’re updating, quit Deskpond before replacing the app. Your collection stays on this Mac.
+**Windows** · The preview is unsigned and may trigger a SmartScreen warning. Keep your security settings enabled. Extract the whole ZIP and keep the Assets folder beside `Deskpond.exe`. Left-click the tray icon to reopen the game. Right-click for practice, aquarium controls or Quit.
+
+The Windows version has its own interface and aquarium animation. The Windows preview uses the same 105 creatures, four games and five rarity tiers. [Windows test results](https://github.com/sants2001/deskpond/actions/runs/51984077952) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
+
+<details>
+<summary><strong>See the Windows preview</strong></summary>
+
+<p align="center">
+  <img src="Media/windows-lake.png" width="45%" alt="Deskpond home on Windows with the afternoon pool, practice buttons and journal.">
+  <img src="Media/windows-reel.png" width="48%" alt="Gold Dial running on Windows.">
+</p>
+
+</details>
 
 ## Your first catch
 
-1. Open Deskpond and select **Show my first ripple**. After that, look for the little bobber in your menu bar.
+1. Choose **Show my first ripple** on Mac or **Show a ripple** on Windows. Close the game panel to wait for random ripples in the background.
 2. Click a ripple and follow the prompt. Track the fish, match the rings, pop bubbles, or stop the reel’s arrow on gold. Each round is worth up to 500 points.
 3. Check **Journal** for your catch history, record lengths and creature facts. Spend coins in **Tackle** on rods, floats and aquarium scenery. A perfect round doubles the fish payout before rank rewards.
 
@@ -29,7 +44,7 @@ Requires a Mac with Apple silicon (M1 or later) running macOS 13 Ventura or late
   <img src="Media/catch.png" width="43%" alt="A Blue Tang catch worth 72 coins after a perfect 500.">
 </p>
 
-**Want a quick round?** Choose **Practice** in the menu bar to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
+**Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
 
 **Try the new reel** in **Practice → Gold Dial**. Watch the arrow on the crank and tap as it crosses the gold section.
 
@@ -39,13 +54,13 @@ Requires a Mac with Apple silicon (M1 or later) running macOS 13 Ventura or late
 
 ## Move the aquarium anywhere on your screen
 
-Pick your catches in **Choose Fish**, then select **Show Aquarium**. The tank starts in the bottom right and lets clicks pass through to the apps behind it.
+Use **Choose Fish** on Mac or open a catch in **Journal** on Windows to pick your swimmers. Select **Show Aquarium**. The tank starts in the bottom right and lets clicks pass through to the apps behind it.
 
-1. Click the bobber in the Mac menu bar and choose **Interact with Aquarium**.
-2. Drag **empty water** to move the whole tank. Clicking a fish opens its details. Drag the top-left arrow to resize the tank.
-3. Click the checkmark at the top right to let clicks pass through to your work again. Deskpond remembers the tank’s position and size.
+1. Click the Mac menu bar bobber or right-click the Windows tray icon. Choose **Interact with Aquarium**.
+2. Drag **empty water** to move the whole tank. Clicking a fish opens its details. Resize with the top-left arrow on Mac or the plus and minus buttons on Windows.
+3. Click the checkmark on Mac or **Done** on Windows to let clicks pass through to your work again. Deskpond remembers the tank’s position and size.
 
-For a quick preset, open **Move to Corner** or **Aquarium Size** from the bobber menu. To feed your fish, click empty water in interaction mode.
+Both platforms offer **Aquarium Size** presets. Mac also has **Move to Corner**. To feed your fish, click empty water in interaction mode.
 
 Buy a decoration in **Tackle → Decor** and select **Arrange**. Drag it into place, pull the corner to resize, then click **Done**. Each background remembers its own layout.
 
@@ -56,20 +71,30 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 
 - Discover 105 fish and aquatic creatures in morning, afternoon and night pools. The pools change at 5 AM, noon and 6 PM local time. Sizes, rarity and behavior are stylized for play.
 - Five rarity tiers change the difficulty. Best scores are separate for each game, rarity and practice mode.
-- Your collection, scores, settings and tank layouts stay on this Mac. There is no account, telemetry or online leaderboard. The app uses pointer position and display bounds to place ripples and fade the glass. It does not capture the screen.
+- Your collection, scores, settings and tank layouts stay on your computer. There is no account, telemetry or online leaderboard. The app uses pointer position and display bounds to place ripples and fade the glass. It does not capture the screen.
 
 </details>
 
 ## Build locally
 
-On an Apple silicon Mac with the Swift compiler, macOS SDK and Apple command line tools installed, run these commands from the repository root.
+**Mac** · With Xcode and the macOS SDK installed, run these commands from the repository root.
 
 ```sh
 bash build.sh
 open Deskpond.app
 ```
 
-The script runs gameplay and aquarium checks, renders previews in `build/`, then packages an ad hoc signed app and ZIP. It does not submit anything to Apple. To report an issue, include your macOS version, Mac chip, Deskpond version and the steps that triggered it. Crop out private desktop content from screenshots.
+The script runs gameplay and aquarium checks, renders previews in `build/`, then packages an ad hoc signed app and ZIP. It does not submit anything to Apple. The output contains arm64 and x86_64 code.
+
+**Windows** · Use Windows x64 with a recent .NET SDK, .NET Framework 4.8 developer pack, Node.js, and PowerShell 7. From the repository root, run the same script as the manual GitHub Actions workflow.
+
+```powershell
+pwsh -File Windows/build.ps1
+```
+
+The build reads the catalog from `Sources/Game.swift`, packages the WPF app, then runs tests against the extracted ZIP. The ZIP and test screenshots are in `build/`. The test uses a separate save.
+
+For bug reports, include your OS version, chip, display scaling and the steps to reproduce the issue. Crop out private desktop content from screenshots.
 
 ## License and brand
 
