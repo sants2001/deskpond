@@ -120,7 +120,7 @@ private let atlas: CGImage = {
 
 private var fishCache: [String: NSImage] = [:]
 
-func drawFish(_ fish: Species, hidden: Bool = false) {
+private func fishImage(_ fish: Species, hidden: Bool) -> NSImage {
     let key = fish.name + (hidden ? "-hidden" : "")
     if fishCache[key] == nil {
         let image = atlas.cropping(to: fish.crop)!
@@ -136,11 +136,61 @@ func drawFish(_ fish: Species, hidden: Bool = false) {
             fishCache[key] = source
         }
     }
+    return fishCache[key]!
+}
+
+final class SwimCycle {
+    private let source: CGContext
+    private let eel: Bool
+    private var frames: [Int: NSImage] = [:]
+    private static let count = 36
+
+    private static func bitmap(height: Int) -> CGContext {
+        CGContext(data: nil, width: 204, height: height, bitsPerComponent: 8, bytesPerRow: 816,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    }
+
+    init(_ fish: Species, eel: Bool) {
+        self.eel = eel
+        source = Self.bitmap(height: 132)
+        source.draw(atlas.cropping(to: fish.crop)!, in: CGRect(origin: .zero, size: fish.crop.size))
+    }
+
+    private func frame(_ index: Int) -> NSImage {
+        if let image = frames[index] { return image }
+        let phase = Double(index) * 2 * .pi / Double(Self.count)
+        let result = Self.bitmap(height: 172)
+        let input = source.data!.assumingMemoryBound(to: UInt32.self)
+        let output = result.data!.assumingMemoryBound(to: UInt32.self)
+        // Translate whole columns on a shared pixel grid so the skin stays continuous at every bend.
+        for x in 0..<204 {
+            let t = Double(x) / 203
+            let amplitude = eel ? 16 * min(1, t * 1.6) : 12 * pow(max(0, (t - 0.44) / 0.56), 2)
+            let dy = Int((amplitude * sin(phase - t * (eel ? 8.4 : 4.1))).rounded())
+            let offset = (20 + dy) * 204
+            for i in stride(from: x, to: 204 * 132, by: 204) {
+                output[i + offset] = input[i]
+            }
+        }
+        let image = NSImage(cgImage: result.makeImage()!, size: CGSize(width: 204, height: 172))
+        frames[index] = image
+        return image
+    }
+
+    func draw(_ phase: Double) {
+        let index = Int(phase * Double(Self.count) / (2 * .pi)) % Self.count
+        let frameRect = NSRect(x: -17, y: -86.0 / 6, width: 34, height: 172.0 / 6)
+        frame(index).draw(in: frameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                          hints: [.interpolation: NSImageInterpolation.high.rawValue])
+    }
+}
+
+func drawFish(_ fish: Species, hidden: Bool = false) {
     let scale = min(34 / fish.crop.width, 22 / fish.crop.height)
     let width = fish.crop.width * scale
     let height = fish.crop.height * scale
     let bounds = NSRect(x: 17 - width / 2, y: 11 - height / 2, width: width, height: height)
-    fishCache[key]!.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1,
+    fishImage(fish, hidden: hidden).draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1,
                          respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
 }
 
@@ -228,12 +278,12 @@ func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil) {
     let fy = 73 + Int(1.6 * sin(t * 4))
     let tip = 30 - Int((tension ?? 0) * 9)
     line(62, 55, 80, tip + 5, ink)
-    line(63, 55, 81, tip + 5, Save.colors[save.rod])
-    line(80, tip + 5, 91, tip, Save.colors[save.rod])
+    line(63, 55, 81, tip + 5, save.activeRod.info.tint)
+    line(80, tip + 5, 91, tip, save.activeRod.info.tint)
     line(91, tip, fx, fy - 6, 0xffdfa2)
     ring(fx, fy, 9 + frame % 5, light)
     ring(fx, fy + 1, 15 + frame % 5, sky[5])
-    bobber(fx, fy, Save.colors[save.float + 3])
+    bobber(fx, fy, save.activeFloat.info.tint)
     pixels(34, 32, 2) {
         sprite([".......##...##...", "......#oo###oo#..", ".....#yyyyyyyy#..",
                 ".....#yyyyyyyy#..", "....#rrrrrrrrrr#.", "...#yyyyyyyyyyyy#",
@@ -265,3 +315,80 @@ func appIcon(_ dimension: Int) {
     sparkle(16, 18, 3, light)
     sparkle(49, 27, 2, gold)
 }
+
+func shopSprite(_ item: ShopItem, time: Double) {
+    let c = item.info.tint
+    let shade = mix(c, ink, 0.55)
+    let shimmer = mix(c, light, 0.5)
+    let shine = Int(time * 2) % 3
+    switch item.tab {
+    case .rods:
+        for i in 0..<3 { line(2 + i, 21, 14 + i, 5, i == 1 ? c : shade) }
+        line(15, 5, 21, 2, c)
+        line(21, 2, 21, 13, muted)
+        for i in 0...2 { line(1 + i, 22, 6 + i, 16, i == 1 ? 0xec9d58 : 0x854730) }
+        for i in 0..<3 {
+            let y = 7 + i * 4
+            tile(13 - i * 3, y, 3, 1, light)
+        }
+        oval(10, 17, 4, 4, ink)
+        oval(10, 17, 3, 3, shade)
+        oval(10, 17, 2, 2, c)
+        tile(9, 16, 2, 1, light)
+        tile(11, 18, 3, 1, gold)
+        oval(21, 14, 1, 2, c)
+        tile(20, 14, 3, 1, light)
+        switch item {
+        case .tempo:
+            oval(5, 6, 4, 4, c)
+            oval(5, 6, 3, 3, ink)
+            tile(5, 4, 1, 3, light)
+            line(5, 6, 7, 5 + shine, c)
+        case .trawler:
+            oval(5, 6, 3, 3, c)
+            oval(5, 6, 2, 2, ink)
+            for i in [1, 8] { tile(i, 6, 2, 1, shimmer); tile(5, i + 1, 1, 2, shimmer) }
+            tile(5, 6, 1, 1, gold)
+        case .foam:
+            for (x, y, r) in [(4, 8, 3), (8, 3, 2)] {
+                oval(x, y, r, r, c)
+                oval(x, y, r - 1, r - 1, shade)
+                tile(x - 1, y - 1, 2, 1, light)
+            }
+        case .bounty:
+            oval(5, 6, 4, 4, shade)
+            oval(5, 5, 4, 4, c)
+            oval(5, 5, 3, 3, 0xf79333)
+            tile(4, 3, 2, 5, light)
+            sparkle(8, 3, 1 + shine, light)
+        case .scout:
+            oval(5, 6, 4, 4, c)
+            oval(5, 6, 3, 3, shade)
+            line(5, 6, 7, 3, 0xff7458)
+            line(5, 6, 3, 9, light)
+            tile(5, 6, 1, 1, gold)
+        default: break
+        }
+        return
+    case .floats: pixels(3, 3, 2) { bobber(4, 8, c) }; return
+    case .scenes: return
+    case .decor:
+        decorImages[item]!.draw(in: NSRect(x: 0, y: 0, width: 24, height: 24), from: .zero,
+                                operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+}
+
+let decorImages: [ShopItem: NSImage] = {
+    let source = NSImage(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("Decor.png"))!
+    let atlas = source.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+    var images: [ShopItem: NSImage] = [:]
+    for (i, item) in ShopTab.decor.items.enumerated() {
+        let edges = i < 4 ? [0, 448, 887, 1330, atlas.width] : [0, 409, 893, 1330, atlas.width]
+        let x = edges[i % 4]
+        let y = i < 4 ? 0 : 429
+        let cell = CGRect(x: x, y: y, width: edges[i % 4 + 1] - x, height: i < 4 ? 429 : atlas.height - y)
+        let crop = atlas.cropping(to: cell)!
+        images[item] = NSImage(cgImage: crop, size: NSSize(width: crop.width, height: crop.height))
+    }
+    return images
+}()

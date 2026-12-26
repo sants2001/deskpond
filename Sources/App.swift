@@ -50,6 +50,8 @@ func overlay(_ view: NSView) -> NSPanel {
 final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let board = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
     let spot = Spot(frame: NSRect(x: 0, y: 0, width: 144, height: 68))
+    let tank = Aquarium(frame: NSRect(origin: .zero, size: Aquarium.size))
+    lazy var tankWindow = overlay(tank)
     lazy var lakeWindow = overlay(board)
     lazy var spotWindow = overlay(spot)
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -59,6 +61,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastFrame = 0.0
     var sleeping = false
     var spotDuration = 0.0
+    var mix = ReelMix()
     var resultTime = 0.0
     var screen: NSScreen? {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
@@ -79,6 +82,15 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         status.menu = menu
         board.onAction = { [weak self] action in self?.handle(action) }
+        tank.onPlace = { [weak self] item, position in
+            guard let self else { return }
+            self.board.save.place(item, at: position)
+            self.board.save.persist()
+            self.board.needsDisplay = true
+        }
+        tank.onArrange = { [weak self] in self?.arrangeDecor() }
+        tank.chooseFish = { [weak self] in self?.chooseFish() }
+        tank.finishInteraction = { [weak self] in self?.tank.interactive = false }
         spot.cast = { [weak self] in self?.cast() }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
@@ -95,7 +107,8 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if board.save.total == 0 {
             openLake()
         }
-        schedule()
+        if CommandLine.arguments.contains("--aquarium") { toggleTank() }
+        if CommandLine.arguments.contains("--practice") { practice(.rings) } else { schedule() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -109,6 +122,54 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         add("Open Deskpond", #selector(openLake))
+        if board.page != .fight {
+            add("Tackle Shop…", #selector(openShop))
+            add("Best Scores", #selector(openScores))
+        }
+        if board.page != .fight || board.fight?.practice == true {
+            let practiceMenu = NSMenu()
+            for (index, mode) in ReelGame.allCases.enumerated() {
+                let item = practiceMenu.addItem(withTitle: mode.rawValue, action: #selector(tryGame), keyEquivalent: "")
+                item.target = self
+                item.tag = index
+            }
+            menu.addItem(withTitle: "Practice", action: nil, keyEquivalent: "").submenu = practiceMenu
+        }
+        menu.addItem(.separator())
+        add(tankWindow.isVisible ? "Hide Aquarium" : "Show Aquarium", #selector(toggleTank))
+        if board.page != .fight {
+            add("Choose Fish…", #selector(chooseFish))
+            add(tank.editing ? "Finish Arranging" : "Arrange Decorations…", #selector(arrangeDecor))
+        }
+        if tankWindow.isVisible && !tank.editing {
+            let sizes = NSMenu()
+            for (title, width) in [("Min", 280), ("Corner", 360), ("Standard", 560), ("Large", 840), ("Max", 1120)] {
+                let item = sizes.addItem(withTitle: title, action: #selector(sizeTank), keyEquivalent: "")
+                item.target = self
+                item.tag = width
+                if Int(tankWindow.frame.width) == width { item.state = .on }
+            }
+            menu.addItem(withTitle: "Aquarium Size", action: nil, keyEquivalent: "").submenu = sizes
+            let corners = NSMenu()
+            for (index, title) in ["Top Left", "Top Right", "Bottom Left", "Bottom Right"].enumerated() {
+                let item = corners.addItem(withTitle: title, action: #selector(moveTank), keyEquivalent: "")
+                item.target = self
+                item.tag = index
+            }
+            menu.addItem(withTitle: "Move to Corner", action: nil, keyEquivalent: "").submenu = corners
+            let themes = NSMenu()
+            for theme in TankTheme.allCases {
+                let unlocked = board.save.currentRank.rank >= theme.rank
+                let title = unlocked ? theme.name : "\(theme.name)  (Rank \(theme.rank))"
+                let item = themes.addItem(withTitle: title, action: unlocked ? #selector(colorTank) : nil, keyEquivalent: "")
+                item.target = self
+                item.tag = theme.rawValue
+                if (board.save.theme ?? 0) == theme.rawValue { item.state = .on }
+            }
+            menu.addItem(withTitle: "Aquarium Color", action: nil, keyEquivalent: "").submenu = themes
+            add(tank.interactive ? "Click Through Aquarium" : "Interact with Aquarium", #selector(toggleInteraction))
+            add(tank.glassVisible ? "Hide Aquarium Glass" : "Show Aquarium Glass", #selector(toggleGlass))
+        }
         if spotWindow.isVisible { add("Cast now", #selector(cast)) }
         add(board.save.paused ? "Resume ripples" : "Pause ripples", #selector(togglePause))
         menu.addItem(.separator())
@@ -149,7 +210,8 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let area = screen?.visibleFrame.insetBy(dx: 28, dy: 30) else { schedule(); return }
         alarm?.invalidate()
         guard let origin = randomSpot(in: area, size: spot.frame.size, pointer: NSEvent.mouseLocation,
-                                      avoiding: lakeWindow.isVisible ? lakeWindow.frame : nil) else {
+                                      avoiding: lakeWindow.isVisible ? lakeWindow.frame : nil,
+                                      tank: tankWindow.isVisible ? tankWindow.frame : nil) else {
             schedule()
             return
         }
@@ -169,13 +231,43 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func cast() {
         guard spotWindow.isVisible else { return }
+        let seen: Set<String> = board.save.activeRod == .scout ? Set(board.save.book.keys) : []
+        let encounter = Fight(fish: Catch.roll(tide: Tide.at(Date()), avoiding: seen), rod: board.save.rod, mode: mix.next())
+        start(encounter, near: spotWindow.frame, in: spotWindow.screen?.visibleFrame)
+    }
+
+    @objc func tryGame(_ sender: NSMenuItem) {
+        practice(ReelGame.allCases[sender.tag])
+    }
+
+    var practiceGrade = Grade.common
+
+    func practice(_ mode: ReelGame) {
+        guard board.page != .fight || board.fight?.practice == true else { return }
+        guard let area = screen?.visibleFrame else { return }
+        let index = [2, 10, 16, 25, 32][practiceGrade.rawValue]
+        let range = Species.catalog[0][index].length
+        let fish = Catch(tide: .morning, index: index, mm: (range.lowerBound + range.upperBound) * 5)
+        let origin = lakeWindow.isVisible ? lakeWindow.frame : area
+        start(Fight(fish: fish, rod: board.save.rod, mode: mode, practice: true), near: origin, in: area)
+    }
+
+    func start(_ round: Fight, near origin: NSRect, in area: NSRect?) {
+        if tank.editing { tank.interactive = false }
         alarm?.invalidate()
-        let origin = spotWindow.frame
-        let area = spotWindow.screen?.visibleFrame
         hideSpot()
-        board.started = false
+        sound.wind(false, save: board.save)
+        board.started = round.mode.timing
         board.held = false
-        board.fight = Fight(fish: Catch.roll(tide: Tide.at(Date())), rod: board.save.rod)
+        var encounter = round
+        if encounter.target.x < Board.reelSize.width / 2 {
+            encounter.lure.x = Board.reelSize.width - encounter.lure.x
+        }
+        board.displayedAge = nil
+        board.displayedOffset = nil
+        board.result = RoundResult()
+        board.displayedBubble = nil
+        board.fight = encounter
         board.page = .fight
         sound.play(.cast, save: board.save)
         placePanel(size: Board.reelSize, near: origin, in: area)
@@ -193,7 +285,73 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lakeWindow.setFrame(frame.integral, display: true)
     }
 
+    @objc func moveTank(_ sender: NSMenuItem) {
+        tank.moveToCorner(sender.tag)
+    }
+
+    @objc func sizeTank(_ sender: NSMenuItem) {
+        tank.resize(to: CGFloat(sender.tag))
+    }
+
+    @objc func colorTank(_ sender: NSMenuItem) {
+        guard let theme = TankTheme(rawValue: sender.tag), board.save.currentRank.rank >= theme.rank else { return }
+        board.save.theme = theme.rawValue
+        board.save.persist()
+        tank.glassVisible = true
+        UserDefaults.standard.set(false, forKey: "hide-aquarium-glass")
+        tank.stock(board.save)
+    }
+
+    @objc func arrangeDecor() {
+        if tank.editing {
+            tank.interactive = false
+        } else if board.page != .fight {
+            handle(.editDecor)
+        }
+    }
+
+    @objc func openShop() {
+        guard board.page != .fight else { return }
+        openLake()
+        handle(.page(.gear))
+    }
+
+    @objc func chooseFish() {
+        guard board.page != .fight else { return }
+        openLake()
+        handle(.page(.lineup))
+    }
+
+    @objc func toggleGlass() {
+        tank.glassVisible.toggle()
+        UserDefaults.standard.set(!tank.glassVisible, forKey: "hide-aquarium-glass")
+    }
+
+    @objc func toggleInteraction() {
+        tank.interactive.toggle()
+        if tank.interactive { tankWindow.orderFrontRegardless() }
+    }
+
+    @objc func toggleTank() {
+        tank.interactive = false
+        if tankWindow.isVisible {
+            tankWindow.orderOut(nil)
+        } else if let area = screen?.visibleFrame {
+            tank.stock(board.save)
+            tank.restore(in: area)
+            tankWindow.orderFrontRegardless()
+        }
+        updateFrames()
+    }
+
+    @objc func openScores() {
+        guard board.page != .fight else { return }
+        openLake()
+        handle(.scores(false))
+    }
+
     @objc func openLake() {
+        if tank.editing { tank.interactive = false }
         if !lakeWindow.isVisible || [.landed, .escaped].contains(board.page) {
             board.page = .lake
             lakeWindow.setContentSize(Board.fullSize)
@@ -216,8 +374,66 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lakeWindow.orderOut(nil)
             if cancel { schedule() }
             if case .first = action { surface() }
+        case .scores(let practice):
+            if board.frame.size != Board.fullSize { openLake() }
+            board.practiceScores = practice
+            board.page = .scores
+        case .stockPage(let delta):
+            board.stockPage += delta
+        case .pick(let id):
+            var chosen = board.save.lineup ?? []
+            if let index = chosen.firstIndex(of: id) {
+                chosen.remove(at: index)
+            } else if chosen.count < Aquarium.capacity && board.save.collected.contains(where: { $0.sprite == id }) {
+                chosen.append(id)
+            }
+            board.save.lineup = chosen.isEmpty ? nil : chosen
+            board.save.persist()
+            tank.stock(board.save)
+        case .autoStock:
+            board.save.lineup = nil
+            board.save.persist()
+            tank.stock(board.save)
+        case .editDecor:
+            if board.save.ornaments.isEmpty {
+                tank.interactive = false
+                openShop()
+                handle(.shop(.decor))
+                return
+            }
+            let focus = board.page == .gear ? board.shopItem : nil
+            handle(.aquarium)
+            if !tank.glassVisible { toggleGlass() }
+            tank.edit(focus)
+        case .aquarium:
+            tank.interactive = false
+            board.page = .lake
+            lakeWindow.orderOut(nil)
+            if tankWindow.isVisible {
+                tankWindow.orderFrontRegardless()
+                updateFrames()
+            } else {
+                toggleTank()
+            }
+        case .nextTier:
+            practiceGrade = Grade.allCases[(practiceGrade.rawValue + 1) % Grade.allCases.count]
+            practice(board.fight!.mode)
+            return
+        case .practice(let mode):
+            practice(mode)
+            return
         case .reel:
-            sound.play(.reel, save: board.save)
+            let game = board.fight!
+            if game.mode == .bubbles && !board.started {
+                board.started = true
+                updateFrames()
+                return
+            }
+            if game.mode != .chase {
+                sound.play(game.hit ? (game.mode.timing ? .hook : .pop) : .miss, save: board.save)
+                return
+            }
+            sound.play(.hook, save: board.save)
             board.held = true
             if board.started { return }
             board.started = true
@@ -225,6 +441,12 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let result = board.page == .landed ? board.fight?.fish : nil
             if board.frame.size != Board.fullSize { openLake() }
             board.page = page
+            if page == .gear { board.shopItem = board.save.activeRod }
+            if page == .lineup {
+                board.stockPage = 0
+                tank.interactive = false
+                lakeWindow.orderFrontRegardless()
+            }
             if page == .journal {
                 board.sheet = (result?.tide ?? board.tide).rawValue
                 board.selection = result?.index
@@ -245,10 +467,19 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .effects:
             board.save.muteEffects = board.save.muteEffects != true
             board.save.persist()
-            sound.play(.reel, save: board.save)
-        case .item(let index):
-            board.save.equip(index)
+            sound.play(.pop, save: board.save)
+        case .shop(let tab):
+            board.shopItem = tab.items.first(where: board.save.equipped) ?? tab.items[0]
+        case .preview(let item):
+            board.shopItem = item
+        case .item(let item):
+            guard board.save.equip(item.rawValue) else { return }
             board.save.persist()
+            if item.tab == .scenes || item.tab == .decor {
+                tank.style(board.save)
+                if board.save.equipped(item) && !tank.glassVisible { toggleGlass() }
+            }
+            sound.play(.pop, save: board.save)
         case .pause, .quiet, .pace:
             switch action {
             case .pause: board.save.paused.toggle()
@@ -273,14 +504,16 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func updateFrames() {
+        let showingGame = lakeWindow.isVisible || tankWindow.isVisible
         sound.update(visible: !sleeping && lakeWindow.isVisible, save: board.save)
         board.blur?.isHidden = !board.playing
-        board.blur?.layer?.cornerRadius = board.page == .fight ? 26 : 22
+        board.blur?.layer?.cornerRadius = board.page == .fight ? 18 : 22
         animation?.invalidate()
         board.needsDisplay = true
-        guard !sleeping && (lakeWindow.isVisible || spotWindow.isVisible) else { return }
+        guard !sleeping && (showingGame || spotWindow.isVisible) else { return }
         lastFrame = ProcessInfo.processInfo.systemUptime
-        let fps = board.page == .fight && board.started ? 40.0 : 10.0
+        let idleFPS = tankWindow.isVisible ? 24.0 : 10.0
+        let fps = board.page == .fight ? (board.started ? 60.0 : 24.0) : idleFPS
         animation = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(animation!, forMode: .common)
     }
@@ -289,6 +522,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = ProcessInfo.processInfo.systemUptime
         let dt = now - lastFrame
         lastFrame = now
+        if tankWindow.isVisible { tank.advance(dt) }
         if spotWindow.isVisible {
             spot.elapsed += dt
             spotWindow.alphaValue = max(0, min(1, spot.elapsed * 3, spotDuration - spot.elapsed))
@@ -306,14 +540,21 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if board.page == .fight && board.started {
+            let misses = board.fight!.misses
             board.fight!.tick(min(0.1, dt), held: board.held)
             let game = board.fight!
+            if game.misses > misses { sound.play(.miss, save: board.save) }
+            if game.mode == .chase {
+                sound.wind(board.held && game.onTarget && !game.finished, save: board.save)
+                if game.finished && !game.won { sound.play(.miss, save: board.save) }
+            }
             if game.finished {
-                if game.won {
-                    sound.play(.caught, save: board.save)
-                    board.save.land(game.fish)
-                    board.save.persist()
+                board.result = board.save.complete(game)
+                if game.won { sound.play(.caught, save: board.save) }
+                if board.result.total > 0 && tankWindow.isVisible {
+                    tank.stock(board.save, showing: game.fish.species)
                 }
+                board.save.persist()
                 resultTime = board.time
                 board.page = game.won ? .landed : .escaped
                 board.held = false
@@ -322,6 +563,6 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 updateFrames()
             }
         }
-        if [.lake, .fight, .landed, .escaped].contains(board.page) { board.needsDisplay = true }
+        if [.lake, .gear, .fight, .landed, .escaped].contains(board.page) { board.needsDisplay = true }
     }
 }

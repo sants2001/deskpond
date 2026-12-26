@@ -1,10 +1,10 @@
 import AppKit
 import ServiceManagement
 
-enum Page { case lake, journal, gear, settings, fight, landed, escaped }
+enum Page { case scores, lineup, lake, journal, gear, settings, fight, landed, escaped }
 
 enum Action {
-    case close, first, reel, page(Page), pool(Int), inspect(Int), history(Int), music, effects, item(Int), pause, quiet, pace, login
+    case scores(Bool), pick(Int), stockPage(Int), autoStock, close, first, reel, nextTier, practice(ReelGame), editDecor, aquarium, page(Page), pool(Int), inspect(Int), history(Int), music, effects, shop(ShopTab), preview(ShopItem), item(ShopItem), pause, quiet, pace, login
 }
 
 func label(_ text: String, _ x: Int, _ y: Int, _ size: Int, _ c: Int = light,
@@ -18,15 +18,22 @@ func label(_ text: String, _ x: Int, _ y: Int, _ size: Int, _ c: Int = light,
 
 final class Board: NSView {
     static let fullSize = NSSize(width: 432, height: 508)
-    static let playSize = NSSize(width: 360, height: 188)
+    static let playSize = NSSize(width: 360, height: 246)
     var playing: Bool { page == .fight || page == .landed || page == .escaped }
     var save = Save.load()
+    var shopItem = ShopItem.bamboo
     var page = Page.lake
     weak var blur: NSVisualEffectView?
     var sheet = 0
     var selection: Int?
     var historyPage = 0
-    static let reelSize = NSSize(width: 316, height: 70)
+    static let reelSize = Fight.size
+    var stockPage = 0
+    var result = RoundResult()
+    var practiceScores = false
+    var displayedOffset: Double?
+    var displayedAge: Double?
+    var displayedBubble: CGPoint?
     var fight: Fight?
     var held = false
     var started = false
@@ -40,13 +47,32 @@ final class Board: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        displayIfNeeded()
+        let ringAtClick = displayedOffset
+        if page != .fight || (displayedBubble == nil && ringAtClick == nil) { displayIfNeeded() }
         let point = convert(event.locationInWindow, from: nil)
         if let hit = buttons.last(where: { $0.0.contains(point) }) {
+            if case .reel = hit.1 {
+                guard fight!.elapsed >= 0 else { return }
+                if fight!.mode == .bubbles && !started {
+                    onAction(.reel)
+                    return
+                }
+                if fight!.mode.timing && ringAtClick == nil { return }
+                if fight!.mode == .bubbles && displayedBubble == nil { return }
+                fight!.tap(at: point, displayedBubble: displayedBubble, displayedAge: displayedAge, displayedOffset: ringAtClick)
+                displayedOffset = nil
+                displayedBubble = nil
+            }
             onAction(hit.1)
         } else if point.y < 54 {
             window?.performDrag(with: event)
         }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard page == .fight && held else { return }
+        fight?.moveLure(to: convert(event.locationInWindow, from: nil))
+        needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -70,6 +96,9 @@ final class Board: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         buttons = []
+        displayedOffset = nil
+        displayedAge = nil
+        displayedBubble = nil
         if playing {
             NSColor.clear.setFill()
             bounds.fill(using: .copy)
@@ -80,6 +109,7 @@ final class Board: NSView {
         bevel(0, 0, 432, 508, ink, 8)
         bevel(4, 4, 424, 500, panelColor, 6)
         pixels(20, 16, 3) { logo() }
+        button("Scores", 177, 11, 82, 30, .scores(false), page == .scores ? gold : slate, 13)
         coin(278, 18)
         label("\(save.coins)", 370, 16, 17, gold, .right)
         button("×", 386, 11, 30, 30, .close, slate, 21)
@@ -91,6 +121,8 @@ final class Board: NSView {
             NSGraphicsContext.restoreGraphicsState()
             drawHome()
         case .fight, .escaped, .landed: break
+        case .scores: drawScores()
+        case .lineup: drawLineup()
         case .journal: drawJournal()
         case .gear: drawGear()
         case .settings: drawSettings()
@@ -112,42 +144,182 @@ final class Board: NSView {
         label(status, 408, 251, 15, active ? mint : gold, .right)
         let heading = first ? "Click a ripple to hook a fish." : "\(save.book.count) / \(Species.count) found    \(save.total) caught"
         label(heading, 24, 290, 16, light)
-        let hint = first ? "Hold and release to stay in the green." : "Ripples appear over your apps at random."
-        label(hint, 24, 316, 14, muted, bold: false)
+        if first {
+            label("Follow the prompt to reel it in.", 24, 316, 14, muted, bold: false)
+        } else {
+            let player = save.currentRank
+            label("Rank \(player.rank)", 24, 318, 14, gold)
+            caption(player.objective, 106, 318, 14, color(light))
+            label("\(player.progress)/\(player.goal)", 408, 318, 14, mint, .right)
+            tile(24, 343, 384, 4, ink)
+            if player.progress > 0 { tile(24, 343, 384 * player.progress / player.goal, 4, mint) }
+        }
         if save.paused {
             button("Resume ripples", 24, 368, 384, 48, .pause, mint, 17)
         } else if first {
             button("Show my first ripple", 24, 368, 384, 48, .first, mint, 17)
         } else {
-            button("Return to menu bar", 24, 368, 384, 48, .close, mint, 17)
+            button("Aquarium", 24, 368, 126, 48, .aquarium, mint, 15)
+            button("Choose fish", 156, 368, 130, 48, .page(.lineup), slate, 14)
+            button("Practice", 292, 368, 116, 48, .practice(.rings), slate, 14)
         }
     }
 
+    func drawScores() {
+        let modes = ReelGame.allCases
+        let perfect = Grade.allCases.reduce(0) { total, grade in
+            total + modes.filter { save.best($0, grade, practice: practiceScores) == 500 }.count
+        }
+        label("Personal bests", 22, 59, 21)
+        label("\(perfect)/20 perfect", 410, 64, 13, gold, .right)
+        button("Fishing", 22, 95, 190, 32, .scores(false), practiceScores ? slate : mint)
+        button("Practice", 220, 95, 190, 32, .scores(true), practiceScores ? mint : slate)
+        label("Tier", 30, 158, 13, muted)
+        for (i, mode) in modes.enumerated() {
+            let words = mode.rawValue.split(separator: " ")
+            for (line, word) in words.enumerated() {
+                label(String(word), 156 + i * 73, 142 + line * 16, 13, light, .center)
+            }
+        }
+        for grade in Grade.allCases {
+            let y = 183 + grade.rawValue * 39
+            bevel(21, y, 390, 35, ink)
+            tile(23, y + 6, 3, 23, grade.color)
+            label(grade.name, 33, y + 9, 13, grade.color)
+            for (i, mode) in modes.enumerated() {
+                let best = save.best(mode, grade, practice: practiceScores)
+                let x = 156 + i * 73
+                if best == 500 {
+                    bevel(x - 27, y + 5, 54, 25, 0x493921)
+                }
+                let tint = best == nil ? muted : (best == 500 ? gold : light)
+                label(best.map(String.init) ?? "·", x, y + 7, 16, tint, .center)
+            }
+        }
+        label("500 points", 23, 389, 15, gold)
+        caption(practiceScores ? "Perfect practice round" : "Double the fish value", 139, 390, 14, color(light), weight: .semibold)
+        let detail = practiceScores ? "Practice scores stay separate and earn no coins." :
+            "Catches earn 1% extra per 10 points, rounded to coins."
+        caption(detail, 23, 414, 13, color(muted))
+    }
+
+    func drawLineup() {
+        let caught = save.collected
+        let picked = save.lineup ?? []
+        let last = max(0, (caught.count - 1) / 9)
+        let full = picked.count >= Aquarium.capacity
+        label("Aquarium", 22, 58, 21)
+        label(save.lineup == nil ? "Automatic" : "\(picked.count) / \(Aquarium.capacity) chosen", 408, 63, 14, mint, .right)
+        let hint = full ? "Remove a fish above to make room." :
+            (caught.isEmpty ? "Catch your first fish to get started." : "Pick up to six. Click again to remove.")
+        for i in 0..<Aquarium.capacity {
+            let x = 21 + 66 * i
+            let box = NSRect(x: x, y: 90, width: 60, height: 47)
+            color(ink).setFill()
+            pill(box, radius: 8).fill()
+            if i < picked.count, let fish = caught.first(where: { $0.sprite == picked[i] }) {
+                pixels(x + 13, 103, 1) { drawFish(fish) }
+                buttons.append((box, .pick(fish.sprite)))
+            } else {
+                label("+", x + 30, 101, 18, muted, .center)
+            }
+        }
+        caption(hint, 23, 144, 14, color(muted))
+        for (slot, fish) in caught.dropFirst(stockPage * 9).prefix(9).enumerated() {
+            let x = 21 + 132 * (slot % 3)
+            let y = 170 + 72 * (slot / 3)
+            let box = NSRect(x: x, y: y, width: 126, height: 66)
+            let chosen = picked.contains(fish.sprite)
+            let card = pill(box, radius: 9)
+            color(chosen ? 0x1b4f56 : ink).setFill()
+            card.fill()
+            if chosen {
+                color(mint).setStroke()
+                card.lineWidth = 1.5
+                card.stroke()
+                label("✓", x + 112, y + 4, 13, mint, .center)
+            }
+            pixels(x + 29, y + 2, 2) { drawFish(fish) }
+            captionCentered(fish.name, box.midX, CGFloat(y + 46), chosen ? mint : light)
+            if chosen || !full { buttons.append((box, .pick(fish.sprite))) }
+        }
+        button("Auto", 21, 394, 68, 34, .autoStock, save.lineup == nil ? gold : slate)
+        button("‹", 101, 394, 38, 34, stockPage > 0 ? .stockPage(-1) : nil)
+        label("\(stockPage + 1)/\(last + 1)", 174, 402, 13, muted, .center)
+        button("›", 210, 394, 38, 34, stockPage < last ? .stockPage(1) : nil)
+        button("Show tank", 261, 394, 150, 34, .aquarium, mint)
+    }
+
+    private func captionCentered(_ text: String, _ x: CGFloat, _ y: CGFloat, _ tint: Int) {
+        var size: CGFloat = 12
+        func width() -> CGFloat { text.size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)]).width }
+        while width() > 119 && size > 9 { size -= 0.5 }
+        caption(text, x - width() / 2, y, size, color(tint), weight: .semibold)
+    }
+
     func drawResult() {
-        let fish = fight!.fish
+        let game = fight!
+        let fish = game.fish
         glass(bounds, radius: 22)
         if page == .landed {
-            let record = save.book[fish.species.name]!
+            let record = save.book[fish.species.name]
             let c = fish.grade.color
-            let badge = record.number == 1 ? "   /   NEW" : (record.best == fish.mm ? "   /   BEST" : "")
+            let badge = game.practice ? "   /   PRACTICE" :
+                (record?.number == 1 ? "   /   NEW" : (record?.best == fish.mm ? "   /   BEST" : ""))
             pixels(11, 10 + Int(2 * sin(time * 3)), 3) { drawFish(fish.species) }
             caption(fish.grade.name.uppercased() + badge, 130, 10, 11, color(c), weight: .bold)
             caption(fish.species.name, 130, 26, 19, weight: .bold)
             caption(sizeLabel(fish.mm), 130, 52, 14)
-            caption("+\(fish.payout) coins", 228, 52, 14, color(gold), weight: .semibold)
-            drawFact(fish.species, x: 18, y: 84, width: 326)
+            caption(game.practice ? "Demo catch" : "+\(result.total) coins", 228, 52, 14, color(gold), weight: .semibold)
         } else {
-            pixels(108, 4, 1) { ripple(time) }
-            label("It got away!", 180, 76, 19, gold, .center)
-            label("Keep the needle in the green zone.", 180, 104, 13, muted, .center)
+            pixels(4, 6, 1) { ripple(time) }
+            caption("It got away!", 157, 17, 19, color(gold), weight: .bold)
+            caption("\(game.threshold) points needed", 157, 44, 14)
         }
-        for (i, action) in [Action.page(.journal), .close].enumerated() {
-            let frame = NSRect(x: 14 + 170 * i, y: 137, width: 162, height: 37)
-            (i == 0 ? NSColor.white.withAlphaComponent(0.16) : color(mint)).setFill()
+
+        let best = save.best(game.mode, fish.grade, practice: game.practice) ?? game.points
+        let strip = NSRect(x: 13, y: 80, width: 334, height: 34)
+        color(ink).withAlphaComponent(0.72).setFill()
+        pill(strip, radius: 9).fill()
+        caption(game.mode.rawValue, 24, 88, 14, .white, weight: .semibold)
+        label("\(game.points)/500", 168, 87, 15, game.points == 500 ? gold : light, .center)
+        let recordLabel = result.newBest ? "New best!" : "Best \(best)"
+        label(recordLabel, 334, 89, 13, result.newBest ? mint : muted, .right)
+        buttons.append((strip, .scores(game.practice)))
+
+        if page == .escaped {
+            label("\(fish.grade.name)   /   \(game.practice ? "Practice" : "Fishing")", 180, 126, 14, fish.grade.color, .center)
+            label(game.mode.hint, 180, 156, 13, muted, .center)
+        } else {
+            if game.practice {
+                caption(game.points == 500 ? "Perfect practice round!" : "Practice round", 19, 122, 14, color(mint), weight: .semibold)
+            } else {
+                let kind = game.points == 500 ? "Perfect 500" : "Score \(game.bonusPercent)%"
+                let source = game.pole == .bounty ? "Bounty" : "Fish"
+                caption("\(source) +\(result.base)", 19, 122, 13, .white, weight: .semibold)
+                caption("\(kind)  +\(result.scoreBonus)", 113, 122, 13, color(gold), weight: .bold)
+                if result.rankBonus > 0 {
+                    label("Rank +\(result.rankBonus)", 340, 122, 13, mint, .right)
+                }
+            }
+            if result.rankBonus > 0 {
+                let unlock = TankTheme.allCases.first { $0.rank == save.currentRank.rank }
+                let message = unlock.map { $0.name + " glass unlocked" } ?? save.currentRank.objective
+                caption("Rank \(save.currentRank.rank)   /   \(message)", 19, 154, 14, color(mint), weight: .bold)
+            } else {
+                drawFact(fish.species, x: 18, y: 147, width: 326)
+            }
+        }
+        let options: [(String, Action)] = game.practice
+            ? [("Replay", .practice(game.mode)), ("Next game", .practice(game.mode.next)), ("Done", .close)]
+            : [("Journal", .page(.journal)), ("Scores", .scores(false)), ("Done", .close)]
+        for (i, option) in options.enumerated() {
+            let frame = NSRect(x: 12 + 114 * i, y: 195, width: 108, height: 37)
+            let primary = game.practice ? i == 1 : i == 2
+            (primary ? color(mint) : NSColor.white.withAlphaComponent(0.16)).setFill()
             pill(frame).fill()
-            caption(i == 0 ? "Journal" : "Done", frame.midX - (i == 0 ? 24 : 17), 147, 14,
-                    i == 0 ? .white : color(ink), weight: .semibold)
-            buttons.append((frame, action))
+            label(option.0, Int(frame.midX), 205, 14, primary ? ink : light, .center)
+            buttons.append((frame, option.1))
         }
     }
 
@@ -221,32 +393,94 @@ final class Board: NSView {
         drawFact(species, x: 26, y: 384, width: 378)
     }
 
+    private func tankPreview(_ item: ShopItem) {
+        let scene = item.tab == .scenes ? item : save.scene
+        var decor = save.ornaments
+        if item.tab == .decor && !decor.contains(item) { decor.append(item) }
+        NSGraphicsContext.saveGraphicsState()
+        let context = NSGraphicsContext.current!.cgContext
+        context.translateBy(x: 76, y: 97)
+        context.scaleBy(x: 0.5, y: 0.5)
+        let frame = NSRect(origin: .zero, size: Aquarium.size)
+        NSBezierPath(rect: frame).addClip()
+        Aquarium.scenes[scene]!.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        Aquarium.drawOrnaments(decor, scene: scene, layout: save.layout(for: scene), time: time)
+        let fish = save.collected.filter { save.lineup?.contains($0.sprite) ?? true }
+        for (i, species) in fish.prefix(3).enumerated() {
+            let phase = time * 0.7 + Double(i * 4)
+            let x = 98 + i * 136 + Int(sin(phase) * 25)
+            let y = [70, 117, 46][i] + Int(cos(phase) * 9)
+            pixels(x, y, 3) { drawFish(species) }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     func drawGear() {
-        label("Tackle shop", 20, 61, 20)
-        label("Buy to equip", 410, 66, 13, muted, .right)
-        for index in 0..<6 {
-            let equipped = index == save.rod || index == save.float + 3
-            let owned = save.owned.contains(index)
-            let cost = Save.prices[index]
-            let y = 97 + index * 57
-            bevel(16, y, 400, 52, ink)
-            pixels(23, y + 5, 2) {
-                let c = Save.colors[index]
-                if index < 3 {
-                    line(3, 18, 14, 3, c)
-                    line(4, 18, 15, 3, c)
-                    line(15, 3, 19, 2, light)
-                    line(19, 3, 19, 11, muted)
-                    oval(9, 15, 2, 2, gold)
-                } else { pixels(2, 1, 2) { bobber(4, 8, c) } }
+        let item = shopItem
+        let tab = item.tab
+        let catalog = tab.items
+        for (i, section) in ShopTab.allCases.enumerated() {
+            button(section.rawValue, 16 + 102 * i, 55, 94, 30, .shop(section), section == tab ? mint : slate)
+        }
+        let info = item.info
+        let owned = save.owns(item)
+        let active = save.equipped(item)
+        let affordable = save.coins >= info.price
+        let removable = tab == .decor
+        let aquarium = removable || tab == .scenes
+        bevel(16, 94, 400, 184, ink)
+        if aquarium {
+            tankPreview(item)
+            let i = catalog.firstIndex(of: item)!
+            button("‹", 26, 140, 38, 38, .preview(catalog[(i + catalog.count - 1) % catalog.count]), slate, 22)
+            button("›", 368, 140, 38, 38, .preview(catalog[(i + 1) % catalog.count]), slate, 22)
+            label(info.name, 28, 231, 16, light)
+        } else {
+            bevel(24, 102, 120, 120, mix(ink, info.tint, 0.13))
+            pixels(24, 102, 5) { shopSprite(item, time: time) }
+            label(info.name, 160, 116, 22, info.tint)
+            (info.detail as NSString).draw(in: NSRect(x: 160, y: 151, width: 241, height: 70),
+                withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 14, weight: .medium), .foregroundColor: color(light)])
+            label(owned ? "In your collection" : "\(info.price) coins", 28, 231, 16, owned ? mint : gold)
+        }
+        let status = owned ? (active ? "Equipped" : "Owned") : (affordable ? "Buy once, keep forever" : "Need \(info.price - save.coins) more coins")
+        label(status, 28, 253, 13, active ? mint : muted)
+        if active && removable {
+            button("Arrange", 159, 233, 106, 33, .editDecor, mint)
+        }
+        let action = active ? (removable ? "Remove" : "Equipped") : (owned ? (removable ? "Place" : "Equip") : "Buy \(info.price)")
+        let enabled = (owned || affordable) && (!active || removable)
+        button(action, 276, 233, 128, 33, enabled ? .item(item) : nil, enabled ? (owned ? slate : gold) : (active ? mint : slate))
+        let step = tab == .floats ? 136 : 102
+        let width = step - 8
+        for (i, entry) in catalog.enumerated() {
+            let x = 16 + i % 4 * step
+            let y = 289 + i / 4 * 77
+            let selected = item == entry
+            let equipped = save.equipped(entry)
+            let surface = selected ? slate : ink
+            bevel(x, y, width, 70, selected ? gold : surface)
+            bevel(x + 2, y + 2, width - 4, 66, surface, 3)
+            if let image = Aquarium.scenes[entry] {
+                image.draw(in: NSRect(x: x + 5, y: y + 5, width: width - 10, height: 40), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            } else {
+                pixels(x + width / 2 - 24, y + 1, 2) { shopSprite(entry, time: time) }
             }
-            label(Save.items[index], 78, y + 5, 16)
-            label(index < 3 ? ["Standard zone", "Wider zone +5 pts", "Wider zone +10 pts"][index] : "Cosmetic",
-                  78, y + 27, 13, muted)
-            let title = equipped ? "Equipped" : (owned ? "Equip" : "\(cost) coins")
-            let available = !equipped && (owned || save.coins >= cost)
-            button(title, 298, y + 8, 108, 34, available ? .item(index) : nil,
-                   equipped ? mint : (available ? gold : slate), 14)
+            if equipped {
+                bevel(x + 4, y + 4, 16, 16, mint, 3)
+                pixels(x + 6, y + 7, 2) {
+                    line(0, 2, 2, 4, ink)
+                    line(2, 4, 5, 0, ink)
+                }
+            }
+            label(entry.info.name, x + width / 2, y + 49, tab == .scenes ? 11 : 12, selected ? gold : (equipped ? mint : light), .center)
+            buttons.append((NSRect(x: x, y: y, width: width, height: 70), .preview(entry)))
+        }
+        if tab == .scenes {
+            label("Glass fades as you work.", 20, 388, 14, muted)
+            button("View aquarium", 254, 379, 162, 36, .aquarium)
+        } else if tab == .floats {
+            label("Floats change your look only.", 216, 388, 15, muted, .center)
         }
     }
 
