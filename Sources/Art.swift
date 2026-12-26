@@ -140,47 +140,59 @@ private func fishImage(_ fish: Species, hidden: Bool) -> NSImage {
 }
 
 final class SwimCycle {
+    private static let mesh = [UInt8](try! Data(contentsOf: Bundle.main.url(forResource: "Swim", withExtension: "bin")!))
     private let source: CGContext
-    private let eel: Bool
+    private let rig: Int
     private var frames: [Int: NSImage] = [:]
-    private static let count = 36
+    private static let count = 40
 
-    private static func bitmap(height: Int) -> CGContext {
-        CGContext(data: nil, width: 204, height: height, bitsPerComponent: 8, bytesPerRow: 816,
+    private static func bitmap(_ width: Int, _ height: Int) -> CGContext {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     }
 
-    init(_ fish: Species, eel: Bool) {
-        self.eel = eel
-        source = Self.bitmap(height: 132)
+    init(_ fish: Species) {
+        rig = Int(Self.mesh[fish.sprite])
+        source = Self.bitmap(204, 132)
         source.draw(atlas.cropping(to: fish.crop)!, in: CGRect(origin: .zero, size: fish.crop.size))
     }
 
     private func frame(_ index: Int) -> NSImage {
         if let image = frames[index] { return image }
-        let phase = Double(index) * 2 * .pi / Double(Self.count)
-        let result = Self.bitmap(height: 172)
+        let result = Self.bitmap(240, 180)
         let input = source.data!.assumingMemoryBound(to: UInt32.self)
         let output = result.data!.assumingMemoryBound(to: UInt32.self)
-        // Translate whole columns on a shared pixel grid so the skin stays continuous at every bend.
-        for x in 0..<204 {
-            let t = Double(x) / 203
-            let amplitude = eel ? 16 * min(1, t * 1.6) : 12 * pow(max(0, (t - 0.44) / 0.56), 2)
-            let dy = Int((amplitude * sin(phase - t * (eel ? 8.4 : 4.1))).rounded())
-            let offset = (20 + dy) * 204
-            for i in stride(from: x, to: 204 * 132, by: 204) {
-                output[i + offset] = input[i]
+        let mesh = Self.mesh
+        let start = Species.count + (rig * Self.count + index) * 41 * 31 * 2
+        // Inverse maps use quarter-pixel offsets on a 6 px grid, with an 18 x 24 px margin.
+        for y in 0..<180 {
+            let row = start + y / 6 * 82
+            let v = y % 6
+            for x in 0..<240 {
+                let cell = row + x / 6 * 2
+                let u = x % 6
+                func offset(_ i: Int) -> Int {
+                    let a = Int(mesh[i]) * (6-u) + Int(mesh[i+2]) * u
+                    let b = Int(mesh[i+82]) * (6-u) + Int(mesh[i+84]) * u
+                    return (a * (6-v) + b * v + 72) / 144 - 32
+                }
+                let sx = x - 18 + offset(cell)
+                let sy = y - 24 + offset(cell+1)
+                if (0..<204).contains(sx), (0..<132).contains(sy) {
+                    output[y * 240 + x] = input[sy * 204 + sx]
+                }
             }
         }
-        let image = NSImage(cgImage: result.makeImage()!, size: CGSize(width: 204, height: 172))
+        let image = NSImage(cgImage: result.makeImage()!, size: CGSize(width: 240, height: 180))
         frames[index] = image
         return image
     }
 
     func draw(_ phase: Double) {
-        let index = Int(phase * Double(Self.count) / (2 * .pi)) % Self.count
-        let frameRect = NSRect(x: -17, y: -86.0 / 6, width: 34, height: 172.0 / 6)
-        frame(index).draw(in: frameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+        let i = Int((phase * Double(Self.count) / (2 * .pi)).rounded()) % Self.count
+        let index = i < 0 ? i + Self.count : i
+        frame(index).draw(in: NSRect(x: -20, y: -15, width: 40, height: 30), from: .zero,
+                          operation: .sourceOver, fraction: 1, respectFlipped: true,
                           hints: [.interpolation: NSImageInterpolation.high.rawValue])
     }
 }

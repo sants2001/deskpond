@@ -67,7 +67,7 @@ partial class Deskpond {
         try {
             Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
             Later();
-        } catch(System.ComponentModel.Win32Exception) { MessageBox.Show("Open fishdesk.app to download the Windows ZIP.","Deskpond"); }
+        } catch(System.ComponentModel.Win32Exception) { MessageBox.Show("Open deskpond.vercel.app to download the Windows ZIP.","Deskpond"); }
     }
     void ToggleChecks() {
         settings.Disabled=!settings.Disabled;
@@ -83,7 +83,7 @@ partial class Deskpond {
         updating=true;
         try {
             if(manual || settings.NextCheck<=now.Ticks || settings.NextCheck>now.AddDays(1).Ticks) {
-                var body=await client.GetStringAsync("https://fishdesk.app/api/releases");
+                var body=await client.GetStringAsync("https://deskpond.vercel.app/api/releases");
                 string next=json.Deserialize<Feed>(body)?.windows?.version;
                 Newer(next,Save.Version);
                 settings.Latest=next;settings.NextCheck=now.AddDays(1).Ticks;

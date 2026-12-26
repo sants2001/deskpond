@@ -13,11 +13,28 @@ partial class Deskpond {
     Point? food;
     double fed,dx,dy,original;
     class Swimmer {
-        public double X,Y,V,Face=1,Target,Height,Until,Size,Beat;
+        public double X,Y,V,VY,Face=1,Target,Height,Until,Size,Beat,Cruise,Depth;
+        public SwimCycle Cycle;
         public bool Behind;
         public int Id;
-        public bool Bed=>new[]{"Sea Urchin","Giant Clam","Pearl Oyster","Sea Star","Sea Cucumber","Sea Bunny","Blue Crab","Lobster","Hermit Crab","King Crab","Flounder"}.Contains(Catalog.Fish[Id].Name);
-        public bool Fixed=>new[]{"Sea Urchin","Giant Clam","Pearl Oyster","Sea Star","Sea Cucumber"}.Contains(Catalog.Fish[Id].Name);
+        public bool Fixed,Walking,Sideways,Octopus,Jelly,Eel,Glide,Hover,Bed;
+        public Swimmer(int id,int slot) {
+            Id=id;
+            Fixed=new[]{3,24,34,74,75}.Contains(id);
+            Sideways=id==13||id==61;
+            Walking=Sideways||new[]{4,5,19,31,69}.Contains(id);
+            Octopus=id==18||id==30||id==86;
+            Jelly=id==12||id==72;
+            Eel=new[]{14,57,78,81,94,102}.Contains(id);
+            Glide=new[]{15,23,28,32,56,58,62,65,68,89,91,92,96,99,103}.Contains(id);
+            Hover=new[]{11,27,33,77,79,86,88,93,97}.Contains(id);
+            Bed=Fixed||Walking||new[]{18,30,76,80,82,83,90,98}.Contains(id);
+            X=66+slot*84;Y=Bed?218:65+slot%3*59;
+            Beat=Encounter.Rng.NextDouble()*2*PI;
+            Face=Sideways||Octopus||Jelly||X>280?-1:1;
+            Size=Min(88,42+Log10(Catalog.Fish[id].MaxMM/10.0)*16);
+            if(!Fixed&&id!=82&&id!=90&&id!=98) Cycle=new SwimCycle(id);
+        }
         public Rect Bounds=>new Rect(X-Size/2,Y-Size*.32,Size,Size*.64);
     }
     List<Swimmer> school=new List<Swimmer>();
@@ -80,29 +97,58 @@ partial class Deskpond {
     void Swim(double dt) {
         school.RemoveAll(f=>!s.Lineup.Contains(f.Id));
         foreach(int id in s.Lineup) if(!school.Any(f=>f.Id==id)) {
-            int i=school.Count;
-            school.Add(new Swimmer{Id=id,X=66+i*84,Y=65+i%3*59,Size=Min(88,42+Log10(Catalog.Fish[id].MaxMM/10.0)*16)});
+            school.Add(new Swimmer(id,school.Count));
         }
         if(now-fed>5) food=null;
         foreach(var f in school) {
-            if(f.Fixed) {f.Y=220;continue;}
-            if(now>=f.Until||arrange) {
+            if(f.Fixed) continue;
+            if(arrange) f.Behind=false;
+            if(now>=f.Until) {
                 f.Target=f.X>280?Encounter.Rng.Next(50,220):Encounter.Rng.Next(340,510);
-                f.Height=Encounter.Rng.Next(49,203);f.Until=now+Encounter.Rng.Next(6,13);
-                f.Behind=!arrange&&s.Decor.Count>0&&Encounter.Rng.Next(3)==0;
+                f.Height=Encounter.Rng.Next(49,203);
+                f.Until=now+Encounter.Rng.Next(6,13);
+                bool resting=f.Cruise==0;
+                f.Cruise=f.Glide?22:f.Eel?31:36;
+                if(f.Bed) {
+                    bool right=f.X<162||(f.X<398&&Encounter.Rng.Next(2)==0);
+                    f.Target=f.X+(right?113:-113);
+                    f.Height=Encounter.Rng.Next(214,223);
+                    f.Cruise=!resting&&Encounter.Rng.Next(4)==0?0:f.Sideways?23:f.Walking?13:f.Octopus?10:5;
+                    f.Until=now+(f.Cruise==0?.65+Encounter.Rng.NextDouble()*.8:1.6+Encounter.Rng.NextDouble()*2.2);
+                } else if(f.Jelly||f.Hover) {
+                    f.Target=Max(72,Min(488,f.X+Encounter.Rng.Next(-100,101)));
+                    f.Cruise=9;
+                }
+                f.Behind=!arrange&&!f.Jelly&&s.Decor.Count>0&&Encounter.Rng.Next(3)==0;
                 if(f.Behind) {
                     var item=s.Place(s.Decor[Encounter.Rng.Next(s.Decor.Count)]);
-                    f.Target=item.X; f.Height=item.Y-item.W*.28;
-                    f.Until=now+Abs(f.Target-f.X)/34+3;
+                    f.Target=item.X;f.Height=item.Y-item.W*.28;
+                    f.Cruise=f.Bed?17:32;
+                    f.Until=now+Abs(f.Target-f.X)/f.Cruise+3;
                 }
             }
-            if(food!=null) {f.Target=food.Value.X;f.Height=food.Value.Y;f.Until=now+.7;f.Behind=false;}
-            double speed=food!=null?78:f.Bed?14:36+6*Sin(now+f.Id);
-            f.V+=(Max(-speed,Min(speed,(f.Target-f.X)*1.6))-f.V)*(1-Exp(-dt*3));
-            f.X=Max(44,Min(516,f.X+f.V*dt));
-            f.Y+=Max(-18,Min(18,(f.Bed?218:Max(42,Min(223,f.Height)))-f.Y))*dt;
-            if(Abs(f.V)>2) f.Face+=(Sign(f.V)-f.Face)*Min(1,dt*6);
-            f.Beat+=dt*(2+Abs(f.V)*.066);
+            bool feeding=food!=null&&!f.Jelly&&!f.Bed;
+            if(feeding) {f.Target=food.Value.X;f.Height=food.Value.Y;f.Until=now+.7;f.Behind=false;}
+            f.Depth=Max(0,Min(1,f.Depth+(f.Behind?.85:-.7)*dt));
+            double pulse=Pow(Max(0,Sin(f.Beat)),2);
+            double speed=feeding?68:f.Cruise*(f.Octopus?.56+1.36*pulse:1+.14*Sin(f.Beat*.29));
+            double vx=Max(-speed,Min(speed,(f.Target-f.X)*1.3));
+            double limit=f.Bed?(speed==0?0:4):f.Hover||f.Jelly?5:18;
+            double height=f.Bed?Max(212,Min(222,f.Height)):Max(47,Min(215,f.Height));
+            double vy=Max(-limit,Min(limit,(height-f.Y)*.6));
+            if(f.Jelly) {vy+=7.5-32*pulse;vx+=3.2*Sin(f.Beat*.45);}
+            if(f.Glide||f.Hover) vy+=3*Cos(f.Beat);
+            if(!f.Bed) vy+=Max(0,54-f.Y)-Max(0,f.Y-206);
+            double ease=1-Exp(-dt*(f.Jelly||f.Walking?5:feeding?3.2:1.8));
+            f.V+=(vx-f.V)*ease;f.VY+=(vy-f.VY)*ease;
+            f.X=Max(44,Min(516,f.X+f.V*dt));f.Y=Max(36,Min(224,f.Y+f.VY*dt));
+            if(!f.Sideways&&!f.Octopus&&!f.Jelly&&Abs(f.V)>2) f.Face+=Max(-4*dt,Min(4*dt,Sign(f.V)-f.Face));
+            double pace=Sqrt(f.V*f.V+f.VY*f.VY);
+            if(f.Walking) f.Beat+=dt*f.V*(f.Face>0?-1:1)*1.25*34/(f.Size*(1-.21*f.Depth));
+            else if(f.Jelly) f.Beat+=dt*(f.Id==72?2.4:1.97);
+            else if(f.Octopus) f.Beat+=dt*(2.05+.055*pace);
+            else if(f.Glide) f.Beat+=dt*(.95+.03*pace);
+            else f.Beat+=dt*(1.6+.11*pace);
         }
     }
     void Aquarium() {
@@ -113,11 +159,17 @@ partial class Deskpond {
         }
         void Layer(bool back) {
             foreach(var f in school.Where(o=>o.Behind==back)) {
-                d.PushTransform(new TranslateTransform(f.X,f.Y+(f.Bed?0:3*Sin(f.Beat*.55))));
-                d.PushTransform(new RotateTransform(f.Bed?0:3*Sin(f.Beat)));
-                double scale=back?.79:1;
-                d.PushTransform(new ScaleTransform(scale*(.55+.45*Abs(f.Face)),scale));
-                v.Fish(f.Id,0,0,f.Size,f.Face>0);
+                double lift=f.Walking?.31*Abs(Sin(f.Beat)):f.Octopus?.65*Max(0,Sin(f.Beat)):0;
+                d.PushTransform(new TranslateTransform(f.X,f.Y-lift*f.Size/34));
+                double tilt=f.Bed?0:f.Hover||f.Jelly?2.6*Sin(f.Beat):Max(-16,Min(16,40*Atan2(f.VY,Max(25,Abs(f.V)))))*Sign(f.Face);
+                d.PushTransform(new RotateTransform(tilt));
+                double scale=1-.21*f.Depth;
+                d.PushTransform(new ScaleTransform(scale*(.58+.42*Abs(f.Face))*(f.Face>0?-1:1),scale));
+                if(f.Cycle==null) v.Fish(f.Id,0,0,f.Size);
+                else {
+                    double unit=f.Size/34;
+                    d.DrawImage(f.Cycle.Frame(f.Beat),new Rect(-20*unit,-15*unit,40*unit,30*unit));
+                }
                 d.Pop();d.Pop();d.Pop();
             }
         }

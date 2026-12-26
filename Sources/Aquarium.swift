@@ -32,6 +32,14 @@ struct Swimmer {
     var cruise = 0.0
     var nextChange = 0.0
     var beat = Double.random(in: 0...(2 * .pi))
+    var walking: Bool {
+        switch species.name {
+        case "Blue Crab", "King Crab", "Hermit Crab", "Lobster", "Cleaner Shrimp", "Mantis Shrimp", "Axolotl": return true
+        default: return false
+        }
+    }
+    var sideways: Bool { species.name == "Blue Crab" || species.name == "King Crab" }
+    var octopus: Bool { species.name.hasSuffix("Octopus") }
     var facing = 1.0
     var visibility = 1.0
 
@@ -100,13 +108,14 @@ struct Swimmer {
     init(_ species: Species, slot: Int) {
         self.species = species
         motion = Motion(species)
-        cycle = motion == .swim || motion == .undulate ? SwimCycle(species, eel: motion == .undulate) : nil
+        cycle = motion == .rest || ["Sea Bunny", "Blue Sea Slug", "Horseshoe Crab"].contains(species.name) ? nil : SwimCycle(species)
         scale = min(2.65, 1.28 + log10(Double(species.length.upperBound)) * 0.48)
         let x = 68 + Double((slot * 3) % 7) * 70
         let y = motion == .rest || motion == .crawl ? 218.0 : 60 + Double(slot % 3) * 62
         center = CGPoint(x: x, y: y)
         goal = center
         facing = x > 280 ? 1 : -1
+        if sideways || octopus || motion == .pulse { facing = 1 }
     }
 
     mutating func wander() {
@@ -122,8 +131,14 @@ struct Swimmer {
             cruise = Double.random(in: 6...13)
             goal.x = min(480, max(80, center.x + Double.random(in: -100...100)))
         case .crawl:
-            goal.y = Double.random(in: 211...223)
-            cruise = Bool.random() ? 8 : 0
+            goal.y = Double.random(in: 214...222)
+            let moving = cruise == 0 || Int.random(in: 0...3) != 0
+            if sideways || octopus {
+                let right = center.x < 162 || (center.x < 398 && Bool.random())
+                goal.x = center.x + (right ? 113 : -113)
+            }
+            cruise = moving ? (sideways ? Double.random(in: 17...27) : walking ? 13 : octopus ? 10 : 5) : 0
+            nextChange = moving ? Double.random(in: 1.6...3.8) : Double.random(in: 0.65...1.45)
         case .rest: cruise = 0
         }
     }
@@ -145,14 +160,18 @@ struct Swimmer {
         let length = max(visit == nil ? 54 : 24, hypot(dx, dy))
         let surge = max(0, sin(beat))
         let approachSpeed = motion == .crawl ? 17.0 : (drifting ? 24.0 : 39.0)
-        let speed = (visit == nil ? cruise : approachSpeed) * (feeding ? 1.65 : 0.93 + 0.22 * surge)
+        var speed = (visit == nil ? cruise : approachSpeed) * (feeding ? 1.65 : 0.93 + 0.22 * surge)
+        if octopus { speed *= 0.56 + 1.36 * surge * surge }
+        if motion == .swim && !feeding { speed *= 0.87 + 0.18 * cos(beat * 0.29) }
         var vx = speed * dx / length
         var vy = min(0.38 * speed, max(-0.38 * speed, speed * dy / length))
         switch motion {
-        case .pulse: vy += 5.5 - 22 * surge * surge
+        case .pulse:
+            vx += 3.2 * sin(beat * 0.45)
+            vy += 7.5 - 32 * surge * surge
         case .hover: vy += 2.7 * sin(beat)
         case .ray, .glide: vy += 4 * cos(beat)
-        case .crawl: vy = dy * 0.28
+        case .crawl: vy = cruise > 0 ? dy * 0.28 : 0
         default: break
         }
         if visit != nil {
@@ -180,25 +199,29 @@ struct Swimmer {
             if visit == nil { vy += max(0, 55 - center.y) * 0.8 - max(0, center.y - 199) * 0.8 }
             vy = min(23, max(-23, vy))
         }
-        let easing = 1 - exp(-dt * (feeding ? 3.2 : 1.8))
+        let easing = 1 - exp(-dt * (walking || motion == .pulse ? 5 : feeding ? 3.2 : 1.8))
         velocity.dx += (vx - velocity.dx) * easing
         velocity.dy += (vy - velocity.dy) * easing
         center.x = min(512, max(48, center.x + dt * velocity.dx))
         center.y = min(225, max(motion == .crawl ? 198 : 34, center.y + dt * velocity.dy))
-        let sideways = species.name == "Blue Crab" || species.name == "King Crab"
-        if !drifting && !sideways && abs(velocity.dx) > 3 {
+        if !drifting && !sideways && !octopus && abs(velocity.dx) > 3 {
             let direction = velocity.dx > 0 ? -1.0 : 1.0
             facing += max(-dt * 4, min(dt * 4, direction - facing))
         } else {
             facing += ((facing >= 0 ? 1.0 : -1.0) - facing) * (1 - exp(-dt * 5))
         }
         let pace = hypot(velocity.dx, velocity.dy)
+        if walking {
+            beat += dt * velocity.dx * (facing < 0 ? -1 : 1) * 1.25 / visualScale
+            return
+        }
         switch motion {
-        case .pulse: beat += dt * 2.15
+        case .pulse: beat += dt * (species.name == "Moon Jelly" ? 2.4 : 1.97)
+        case .crawl, .hover: beat += dt * (octopus ? 2.05 + 0.055 * pace : 1.7 + 0.05 * pace)
         case .ray, .glide: beat += dt * (0.95 + 0.03 * pace)
-        case .undulate: beat += dt * (1.25 + 0.105 * pace)
+        case .undulate: beat += dt * (1.55 + 0.116 * pace)
         case .swim: beat += dt * (1.6 + 0.11 * pace)
-        default: beat += dt * 1.18
+        case .rest: break
         }
     }
 
@@ -212,11 +235,8 @@ struct Swimmer {
         context.scaleBy(x: facing < 0 ? -visualScale : visualScale, y: visualScale)
         context.rotate(by: motion == .crawl ? 0 : bank)
         context.scaleBy(x: 0.58 + 0.42 * abs(facing), y: 1)
-        if motion == .pulse {
-            let squeeze = max(0, sin(beat))
-            context.scaleBy(x: 1 - 0.13 * squeeze, y: 1 + 0.07 * squeeze)
-        }
-        if motion == .ray { context.scaleBy(x: 1, y: 0.92 + 0.09 * sin(beat)) }
+        if walking { context.translateBy(x: 0, y: -0.31 * abs(sin(beat))) }
+        if octopus { context.translateBy(x: 0, y: -0.65 * max(0, sin(beat))) }
         context.setAlpha(visibility * (1 - 0.24 * depth))
         if highlight { context.setShadow(offset: .zero, blur: 10, color: color(mint).cgColor) }
         if let cycle {

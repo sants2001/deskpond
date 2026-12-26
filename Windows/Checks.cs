@@ -26,6 +26,7 @@ partial class Deskpond {
     }
     void Check() {
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
+        Require(!s.NoMusic&&File.Exists(Asset("Lake.m4a")),"Default game music");
         Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");
         Require(Enumerable.Range(0,105).All(i=>Sprite(i).PixelWidth==204)&&Catalog.Fish.Length==105,"105 species");
         Require(Enumerable.Range(0,1000).GroupBy(Encounter.Rarity).Select(g=>g.Count()).SequenceEqual(new[]{520,280,140,50,10}),"Rarity distribution");
@@ -70,7 +71,7 @@ partial class Deskpond {
         Require(saved.Rod==10&&saved.Lineup.Count==5&&saved.Book.Count==6&&saved.Best[20]==500,"Save round trip");
         saved.Place(16).X=288;
         saved.Placed=true;saved.Left=91;saved.Top=142;saved.Width=520;
-        saved.Rank=8;saved.Progress=1;saved.Quiet=true;
+        saved.Rank=8;saved.Progress=1;saved.Quiet=true;saved.NoMusic=true;
         saved.Write();
         var legacy=File.ReadAllText(Save.FileName).Replace("<SavedWith>"+Save.Version+"</SavedWith>","");
         Require(!legacy.Contains("SavedWith"),"Pre-notifier fixture");
@@ -88,6 +89,11 @@ partial class Deskpond {
         Close();ToggleTank();ResizeTank(560);Interact(true);
         for(int i=0;i<360;i++){now+=.04;Swim(.04);}
         Capture(tank,"Aquarium");
+        s.Lineup=new System.Collections.Generic.List<int>{2,72,14,13,18,86};
+        for(int i=0;i<120;i++){now+=.04;Swim(.04);}
+        Require(school.All(f=>f.Cycle!=null&&f.Cycle.Frame(-.5).PixelWidth==240&&f.Cycle.Frame(0)==f.Cycle.Frame(2*Math.PI)),"Swim cycles and reverse gait");
+        Require(school.Where(f=>f.Bed).All(f=>f.Y>=210)&&school.Single(f=>f.Sideways).Face==-1,"Crab orientation and floor contact");
+        Capture(tank,"Swimmers");
         Interact(false);Capture(tank,"Glass");
         Require(tank.IsVisible&&!interactive,"Silent aquarium and click-through toggle");
         ToggleTank();Close();

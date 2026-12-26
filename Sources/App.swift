@@ -78,7 +78,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.addButton(withTitle: "Quit")
             alert.addButton(withTitle: "Support")
             if alert.runModal() == .alertSecondButtonReturn {
-                NSWorkspace.shared.open(URL(string: "https://fishdesk.app/support#updates")!)
+                NSWorkspace.shared.open(URL(string: "https://deskpond.vercel.app/support#updates")!)
             }
             NSApp.terminate(nil)
             return

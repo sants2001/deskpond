@@ -64,7 +64,7 @@ final class UpdateChecker {
         requested = requested || manual
         guard !checking else { return }
         checking = true
-        let url = URL(string: "https://fishdesk.app/api/releases")!
+        let url = URL(string: "https://deskpond.vercel.app/api/releases")!
         session.dataTask(with: url) { [weak self] data,response,_ in
             DispatchQueue.main.async {
                 guard let self else { return }

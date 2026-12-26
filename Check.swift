@@ -28,6 +28,14 @@ struct Check {
             }
             precondition(swimmer.visit == nil && !swimmer.behind)
         }
+        var crab = Swimmer(school[13], slot: 1)
+        crab.goal.x = 420
+        crab.cruise = 20
+        crab.nextChange = 3
+        let phase = crab.beat
+        for _ in 0..<25 { crab.step(0.04, food: nil, neighbors: [], pointer: nil, decor: []) }
+        precondition(crab.beat > phase && crab.center.x > 288 && crab.center.y == 218 && crab.facing == 1)
+        for id in [2, 12, 13, 14, 18, 30] { precondition(Swimmer(school[id], slot: 0).cycle != nil) }
         var clown = Swimmer(school[2], slot: 1)
         let trip = clown.destination(.wreck, at: placement)!
         precondition(trip.shelter && placement.frame.contains(trip.target))
@@ -149,9 +157,12 @@ struct Check {
         let expected = try JSONSerialization.jsonObject(with: original) as! NSDictionary
         let actual = try JSONSerialization.jsonObject(with: store.data(forKey: Save.key)!) as! NSDictionary
         precondition(expected == actual)
+        precondition(Save().muteMusic != true && after.muteMusic != true)
+        after.muteMusic = true
         after.coins += 1
         after.persist(to: store)
-        _ = try Save.load(from: store, version: "1.13.0")
+        let muted = try Save.load(from: store, version: "1.13.0")
+        precondition(muted.muteMusic == true)
         precondition(store.data(forKey: Save.key + ".backup") == original)
         let corrupted = Data("invalid".utf8)
         store.set(corrupted, forKey: Save.key)
