@@ -1,0 +1,39 @@
+name: Store package
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and run Windows checks
+        shell: pwsh
+        run: ./Windows/build.ps1
+      - name: Install verified October 2026 Microsoft GDK
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP/gdk.zip"
+          curl.exe --fail --location --silent --show-error --retry 2 -o $zip https://github.com/microsoft/GDK/releases/download/October-2026-v2610.0.9661/GDK_2610.0.9661.zip
+          if ($LASTEXITCODE -or (Get-FileHash $zip).Hash -ne 'B5773C5FDF0B5B1AF0C35F9B7D22CF27D58C6F3FAFD4F61E0E01477E0194480B') { throw 'GDK download failed verification' }
+          Expand-Archive $zip "$env:RUNNER_TEMP/GDK"
+          $setup = Start-Process "$env:RUNNER_TEMP/GDK/PGDK.exe" -ArgumentList '/q','/norestart' -Wait -PassThru
+          if ($setup.ExitCode -notin 0,3010) { throw "GDK installation failed ($($setup.ExitCode))" }
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft GDK","$env:ProgramFiles\Microsoft GDK" -Filter makepkg.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$tool) { throw 'Microsoft GDK packaging tool missing' }
+          $tool.DirectoryName >> $env:GITHUB_PATH
+      - name: Package and encrypt for local review
+        shell: pwsh
+        env:
+          STORE_INPUT: ${{ secrets.DESKPOND_STORE_INPUT }}
+        run: ./Windows/Store/pack.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Deskpond-Store-encrypted
+          path: build/Deskpond.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
