@@ -6,16 +6,16 @@
 
 A ripple appears over your desktop. Click to fish, or let it drift away.
 
-[**fishdesk.app**](https://fishdesk.app/) · [Watch gameplay](https://fishdesk.app/media/Deskpond-preview.mp4) · [Installation help](https://fishdesk.app/support) · [Privacy](https://fishdesk.app/privacy)
+[**deskpond.app**](https://deskpond.app/) · [Watch gameplay](https://deskpond.app/media/Deskpond-preview.mp4) · [Installation help](https://deskpond.app/support) · [Privacy](https://deskpond.app/privacy)
 
 <img src="Media/aquarium.gif" width="740" alt="A clownfish ducks behind a shipwreck and reappears while a turtle and a whale shark swim past.">
 
-| Download | Requirements | Size |
+| Download | Requirements | Build |
 | --- | --- | --- |
-| [Mac · Universal](https://github.com/sants2001/deskpond/releases/download/v1.12.0/Deskpond-1.12.0-macOS-universal.zip) | Intel or Apple silicon, macOS 13+ | 12.62 MB |
-| [Windows · x64 preview](https://github.com/sants2001/deskpond/releases/download/v1.12.0/Deskpond-1.12.0-Windows-x64-preview.zip) | 64-bit Windows 10 or 11 with .NET Framework 4.8 or newer | 12.12 MB |
+| [Mac · Universal](https://deskpond.app/download/mac) | Intel or Apple silicon, macOS 13+ | Signed and notarized |
+| [Windows · x64 preview](https://deskpond.app/download/windows) | 64-bit Windows 10 or 11 with .NET Framework 4.8 or newer | Unsigned preview |
 
-Free · Single player · [Release notes and checksums](https://github.com/sants2001/deskpond/releases/tag/v1.12.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
+Free · Single player · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
 </div>
 
@@ -23,7 +23,7 @@ Free · Single player · [Release notes and checksums](https://github.com/sants2
 
 **Windows** · The preview is unsigned and may trigger a SmartScreen warning. Keep your security settings enabled. Extract the whole ZIP and keep the Assets folder beside `Deskpond.exe`. Left-click the tray icon to reopen the game. Right-click for practice, aquarium controls or Quit.
 
-The Windows version has its own interface and aquarium animation. The Windows preview uses the same 105 creatures, four games and five rarity tiers. [Windows test results](https://github.com/sants2001/deskpond/actions/runs/51984077952) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
+Both versions share 105 creatures, four games, five rarity tiers and the same animation cycles. Windows has its own interface. [Windows test results](https://github.com/sants2001/deskpond/actions/runs/52009189730) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
 
 <details>
 <summary><strong>See the Windows preview</strong></summary>
@@ -41,13 +41,13 @@ The Windows version has its own interface and aquarium animation. The Windows pr
 <a href="Media/deskpond-ripple.jpg"><img src="Media/deskpond-ripple.jpg" width="32%" alt="A small fishing ripple appears beside the code in a dark editor."></a>
 <a href="Media/deskpond-reel.jpg"><img src="Media/deskpond-reel.jpg" width="32%" alt="The Gold Dial fishing reel floats above a sample inventory spreadsheet."></a>
 
-[View the gallery](https://fishdesk.app/#screenshots) · Mac gameplay over sample workspaces.
+[View the gallery](https://deskpond.app/#screenshots) · Mac gameplay over sample workspaces.
 
 ## Updating Deskpond
 
 Install 1.13.0 or later once to get automatic checks. Direct downloads check for new versions on launch and about once a day while running. A notice appears in the Lake panel. Choose **Download update** to open the matching GitHub ZIP or **Remind me later** to wait a day. The menu bar or tray also has **Check for Updates** and a **Check Automatically** toggle. Store packages leave updates to Microsoft.
 
-Quit the old copy first. On Mac replace the app in Applications. On Windows extract the new ZIP to a fresh folder and open the new executable. Keep the same computer and user account. These updates preserve local progress and keep a pre-upgrade copy. There is no cross-device sync. [Update and recovery help](https://fishdesk.app/support#updates)
+Quit the old copy first. On Mac replace the app in Applications. On Windows extract the new ZIP to a fresh folder and open the new executable. Keep the same computer and user account. These updates preserve local progress and keep a pre-upgrade copy. There is no cross-device sync. [Update and recovery help](https://deskpond.app/support#updates)
 
 ## Your first catch
 
@@ -93,7 +93,7 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 
 ## Windows privacy
 
-Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in direct-download builds request the same public release list at fishdesk.app for everyone. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
+Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in direct-download builds request the same public release list at deskpond.vercel.app for everyone. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
 
 Deskpond checks the pointer position and available desktop space to place ripples. It uses the local clock for fishing pools, quiet hours and catch times. It does not record your screen or track what you do in other apps.
 
@@ -109,6 +109,8 @@ For support or privacy questions, [open a GitHub issue](https://github.com/sants
 bash build.sh
 open Deskpond.app
 ```
+
+The Mac and Windows apps share `Assets/Swim.bin`. If you change the animation meshes, regenerate them with `node Tools/swim.mjs` before building.
 
 The script runs gameplay and aquarium checks, renders previews in `build/`, then packages an ad hoc signed app and ZIP. It does not submit anything to Apple. The output contains arm64 and x86_64 code.
 
