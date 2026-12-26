@@ -35,6 +35,14 @@ The Windows version has its own interface and aquarium animation. The Windows pr
 
 </details>
 
+## Deskpond while you work
+
+<a href="Media/deskpond-aquarium.jpg"><img src="Media/deskpond-aquarium.jpg" width="32%" alt="A translucent Deskpond aquarium with a clownfish, a turtle and a shipwreck sits over the corner of a weekly checklist."></a>
+<a href="Media/deskpond-ripple.jpg"><img src="Media/deskpond-ripple.jpg" width="32%" alt="A small fishing ripple appears beside the code in a dark editor."></a>
+<a href="Media/deskpond-reel.jpg"><img src="Media/deskpond-reel.jpg" width="32%" alt="The Gold Dial fishing reel floats above a sample inventory spreadsheet."></a>
+
+[View the gallery](https://fishdesk.app/#screenshots) · Mac gameplay over sample workspaces.
+
 ## Your first catch
 
 1. Choose **Show my first ripple** on Mac or **Show a ripple** on Windows. Close the game panel to wait for random ripples in the background.
