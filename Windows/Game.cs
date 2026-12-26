@@ -1,0 +1,182 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Xml.Serialization;
+using System.Windows;
+using static System.Math;
+
+class Fish {
+    public string Name, Fact;
+    public int MinMM, MaxMM;
+    public Fish(string name,int low,int high,string fact) {
+        Name=name; MinMM=low*10; MaxMM=high*10; Fact=fact;
+    }
+}
+class Item {
+    public string Name, Detail;
+    public int Price;
+    public Item(string name,int price,string detail) { Name=name; Price=price; Detail=detail; }
+}
+public class Catch {
+    public int Id, MM;
+    public DateTime Date;
+}
+public class Placement {
+    public double X,Y,W;
+}
+public class Save {
+    public int Coins, Rod, Float=3, Scene=19, Pace=1, Rank=1, Progress, Modes;
+    public bool Quiet, Paused, NoGlass, NoMusic, NoSound;
+    public int[] Best=new int[40];
+    public List<Catch> Book=new List<Catch>();
+    public List<int> Owned=new List<int>(), Lineup=new List<int>(), Decor=new List<int>();
+    public Placement[] Layout=new Placement[32];
+    public double Left, Top, Width=440;
+    public bool Placed;
+    public static string FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Deskpond","save.xml");
+    static XmlSerializer codec=new XmlSerializer(typeof(Save));
+    public static Save Load() {
+        if(!File.Exists(FileName)) return new Save();
+        using(var stream=File.OpenRead(FileName)) return (Save)codec.Deserialize(stream);
+    }
+    public void Write() {
+        Directory.CreateDirectory(Path.GetDirectoryName(FileName));
+        using(var stream=File.Create(FileName+".new")) codec.Serialize(stream,this);
+        if(File.Exists(FileName)) File.Replace(FileName+".new",FileName,FileName+".bak");
+        else File.Move(FileName+".new",FileName);
+    }
+    public bool Has(int i)=>Catalog.Items[i].Price==0||Owned.Contains(i);
+    public bool Equipped(int i)=>i==Rod||i==Float||i==Scene||Decor.Contains(i);
+    public bool Equip(int i) {
+        if(!Has(i)) {
+            int cost=Catalog.Items[i].Price;
+            if(Coins<cost) return false;
+            Coins-=cost; Owned.Add(i);
+        }
+        if(i>=19) Scene=i;
+        else if(i>=11) { if(!Decor.Remove(i)) Decor.Add(i); }
+        else if(i>=3 && i<=5) Float=i;
+        else Rod=i;
+        return true;
+    }
+    public Placement Place(int i) {
+        int key=(Scene-19)*8+i-11;
+        if(Layout[key]==null) {
+            int n=i-11;
+            Layout[key]=new Placement{X=new[]{53,442,141,88,508,208,320,381}[n],Y=new[]{217,246,251,243,206,256,252,247}[n],W=new[]{96,68,54,57,88,94,65,92}[n]};
+        }
+        return Layout[key];
+    }
+    int Cycle=>Min(4,(Rank-1)/5);
+    int Goal=>new[]{4,2+Cycle,2+Cycle,1+Cycle,3+Cycle}[(Rank-1)%5];
+    public string Mission=>new[]{"Win all four games","Land uncommon or better","Win without a miss","Score "+(350+20*Cycle)+"+","Catch upper-half sizes"}[(Rank-1)%5]+"   "+Progress+"/"+Goal;
+    internal int Finish(Encounter r) {
+        int slot=r.Mode*5+r.Tier+(r.Practice?20:0);
+        Best[slot]=Max(Best[slot],r.Score);
+        if(r.Practice||r.Score<r.Goal) return 0;
+        Book.Add(new Catch{Id=r.Id,MM=r.MM,Date=DateTime.Now});
+        if(Lineup.Count<6&&!Lineup.Contains(r.Id)) Lineup.Add(r.Id);
+        int pay=(int)Floor(new[]{12,25,55,130,320}[r.Tier]*(.7+.95*r.Size)+.5);
+        if(Rod==9) pay+=(pay*15+50)/100;
+        pay+=(pay*(r.Score==500?100:r.Score/10)+50)/100;
+        int Stage=(Rank-1)%5;
+        if(Stage==0) {
+            int flag=1<<r.Mode;
+            if((Modes&flag)==0) Progress++;
+            Modes|=flag;
+        } else if(new[]{false,r.Tier>=1,r.Mode==1?r.Score>=465:r.Misses==0,r.Score>=350+20*Cycle,r.Size>=.5}[Stage]) Progress++;
+        if(Progress>=Goal) {pay+=35+5*Min(Rank,25); Rank++; Progress=Modes=0;}
+        Coins+=pay;
+        return pay;
+    }
+    public bool Allowed(DateTime t)=>!Paused&&!(Quiet&&t.DayOfWeek!=DayOfWeek.Saturday&&t.DayOfWeek!=DayOfWeek.Sunday&&t.Hour>=9&&t.Hour<16);
+    public double Delay(double u)=>Pace==3?10+u*20:60*new[]{4,16,43}[Pace]*(.2-.8*Log(Max(.000001,u)));
+}
+class Encounter {
+    public static readonly Random Rng=new Random();
+    public static readonly string[] Games={"Ring Timing","Fish Chase","Bubble Pop","Gold Dial"};
+    public static readonly string[] Tiers={"Common","Uncommon","Rare","Epic","Legendary"};
+    public static int Pool(int h)=>h>=5&&h<12?0:h>=12&&h<18?1:2;
+    public static int Rarity(int n)=>n<520?0:n<800?1:n<940?2:n<990?3:4;
+    public int Id, MM, Tier, Mode, Rod, Score, Attempt, Misses;
+    public bool Practice, Started, Held;
+    public double Age, Size, Pause, Phase=Rng.NextDouble()*2*PI, Tracked;
+    public string Message;
+    double bubbleX=204;
+    public Point Lure=new Point(92,106);
+    public int Goal=>new[]{250,325,365,400,435}[Tier];
+    public Encounter(Save s,int mode,int tier=-1) {
+        Practice=tier>=0; Mode=mode; Rod=s.Rod;
+        Tier=Practice?tier:Rarity(Rng.Next(1000));
+        int start=Pool(DateTime.Now.Hour)*35+Tier*7;
+        var pool=Enumerable.Range(start,7).Where(id=>Rod!=10||!s.Book.Any(c=>c.Id==id)).ToList();
+        Id=pool.Count==0?start+Rng.Next(7):pool[Rng.Next(pool.Count)];
+        var f=Catalog.Fish[Id];
+        MM=Rng.Next(f.MinMM,f.MaxMM+1);
+        Size=(MM-f.MinMM)/(double)(f.MaxMM-f.MinMM);
+        Started=mode==0||mode==3;
+    }
+    int Assist=>Rod==1?1:Rod==2?2:0;
+    int Foam=>Rod==8?4:Assist;
+    public double Beat=>(new[]{1.35,1.04,.94,.85,.78}[Tier]-Size*.055+(Tier==0?0:new[]{0,-.12,.08,-.06,.01}[Attempt%5]))*(Rod==6?1.25:1);
+    public double Offset=>(1-Age/Beat)*34;
+    public double Perfect=>4.9+.6*Assist;
+    public double Zone=>Phase+Attempt*2.4;
+    public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*PI/34;
+    public double Radius=>Mode==1?new[]{44,35,32,30,28}[Tier]-1.5*Size+(Rod==7?14:4*Assist):new[]{31,25,22.5,20,18}[Tier]-Size+2*Assist;
+    public double Life=>new[]{1.40,1.15,1.02,.94,.86}[Tier]-.05*Size+.085*Foam;
+    public Point Target {
+        get {
+            if(Mode==0) return new Point(204+new[]{0,-1,.75,-.45,1}[Attempt%5]*(Tier==0?0:52+15*Tier)*(Phase<PI?1:-1),104);
+            if(Mode==2) {
+                double level=Tier+Size*.4, t=Age/Life;
+                return new Point(bubbleX+(7+3*level)*Sin((4+.95*level)*t),130-51*t);
+            }
+            double a=Age*(new[]{1.12,1.46,1.56,1.63,1.70}[Tier]+.075*Size);
+            double sweep=a+Phase+.16*Sin(a*2.3+Phase)+(Tier==0?0:(.09+.012*Tier)*Sin(3.2*a+Phase));
+            return new Point(204+106*Sin(sweep)+24*Sin(a*1.75),106+29*Cos(a*1.55+Phase)+8*Sin(a*3.1));
+        }
+    }
+    public Encounter Snapshot()=>(Encounter)MemberwiseClone();
+    public bool OnFish=>Held&&(Target-Lure).Length<=Radius;
+    public int PopValue=>(int)RoundAway(100-70*Max(0,Min(1,(Age-.30-.025*Foam)/(Life-.30-.025*Foam))));
+    static double RoundAway(double n)=>Floor(n+.5);
+    void Award(int n,string label) {
+        Message=(n==100?"Perfect":n==0?"Miss":label)+"   +"+n;
+        Score+=n; if(n==0) Misses++;
+        Pause=Mode==2?.34:.55;
+    }
+    public void Tap(Point p) {
+        if(Pause>0) return;
+        if(Mode==1) { Held=true; Lure=p; return; }
+        if(Mode==2) {
+            if(!Started) { Started=true; return; }
+            Award((Target-p).Length<=Radius+5.5?PopValue:0,"Pop");
+        } else Award(Max(0,100-(int)Ceiling(6*Max(0,Abs(Offset)-Perfect))),Offset>0?"Early":"Late");
+    }
+    public bool Tick(double dt) {
+        if(Mode==1) {
+            if(OnFish) { Started=true; Tracked+=Min(5-Age,dt); }
+            if(Started) Age=Min(5,Age+dt);
+            Score=(int)RoundAway(100*Tracked);
+            return Age>=5;
+        }
+        if(Pause>0) {
+            Pause=Max(0,Pause-dt);
+            if(Pause==0) {
+                Attempt++; Age=0;
+                if(Mode==2) {
+                    double prev=bubbleX;
+                    do { bubbleX=Rng.Next(54,355); } while(Abs(prev-bubbleX)<94);
+                }
+            }
+            return Attempt==5;
+        }
+        if(Started) Age+=dt;
+        if(Mode==2&&Age>Life) Award(0,"Burst");
+        if(Mode==0&&Offset< -23) Age=0;
+        if(Mode==3) Age%=2*Beat;
+        return false;
+    }
+}

@@ -1,0 +1,187 @@
+using System;
+using System.Windows;
+using System.Windows.Threading;
+using System.Windows.Media;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.IO;
+using Forms=System.Windows.Forms;
+using static View;
+using static System.Math;
+
+partial class Deskpond {
+    Save s;
+    View home=new View(456,530),spot=new View(148,74,false),game=new View(408,210),tank=new View(560,258,false);
+    Forms.NotifyIcon tray;
+    DispatcherTimer clock=new DispatcherTimer();
+    Stopwatch watch=Stopwatch.StartNew();
+    double now, next, expires;
+    Encounter r;
+    Queue<int> bag=new Queue<int>();
+    int lastMode=-1,earned;
+    bool ended,testing;
+    MediaPlayer music=new MediaPlayer(),fx=new MediaPlayer(),wind=new MediaPlayer();
+    bool winding;
+    int FloatColor=>new[]{0xff5949,Mint,Gold}[s.Float-3];
+    [STAThread]
+    static int Main(string[] args) {
+        bool test=args.Contains("--test");
+        using(var single=new Mutex(true,"Local\\Deskpond"+(test?".Test":""),out bool first)) {
+            if(!first) return 0;
+            try {
+                var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+                if(test) Save.FileName=Path.Combine(Environment.CurrentDirectory,"test-data","save.xml");
+                var desk=new Deskpond(test);
+                if(test) {desk.Check();desk.Exit();return 0;}
+                app.Run();
+                return 0;
+            } catch(Exception ex) {
+                if(test) File.WriteAllText("test.txt",ex.ToString());
+                else MessageBox.Show(ex.Message,"Deskpond");
+                return 1;
+            }
+        }
+    }
+    Deskpond(bool test) {
+        testing=test; s=test?new Save():Save.Load();
+        home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
+        home.Dismiss=Close; game.Dismiss=Close; spot.Dismiss=Close;
+        tank.Dismiss=()=>Interact(false);
+        game.Down=Tap;
+        game.Move=p=>{if(r.Mode==1) r.Lure=p;};
+        game.Up=p=>r.Held=false;
+        game.LostMouseCapture+=(a,b)=>{if(r!=null) r.Held=false;};
+        spot.Down=p=>Start(RandomGame());
+        TankEvents();
+        if(!test) {
+            music.Volume=.19; wind.Volume=.16; fx.Volume=.44;
+            music.Open(new Uri(Asset("Lake.m4a")));wind.Open(new Uri(Asset("reel.wav")));
+            music.MediaEnded+=(a,b)=>{ music.Position=TimeSpan.Zero; if((home.IsVisible||game.IsVisible)&&!s.NoMusic) music.Play(); };
+            wind.MediaEnded+=(a,b)=>{wind.Position=TimeSpan.Zero;if(winding) wind.Play();};
+        }
+        tray=new Forms.NotifyIcon{Text="Deskpond",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
+            ContextMenuStrip=new Forms.ContextMenuStrip(),Visible=true};
+        tray.MouseClick+=(a,e)=>{if(e.Button==Forms.MouseButtons.Left) Open();};
+        tray.ContextMenuStrip.Opening+=(a,e)=>{Menu(); e.Cancel=false;};
+        Menu();
+        clock.Tick+=(a,b)=>Tick();
+        Schedule(); Open();
+        if(!test) clock.Start();
+    }
+    void Exit() {
+        clock.Stop();tray.Visible=false;tray.Dispose();
+        music.Close();wind.Close();fx.Close();
+        foreach(var v in new[]{home,spot,game,tank}) v.Dismiss=null;
+        Application.Current.Shutdown();
+    }
+    void Menu() {
+        var m=tray.ContextMenuStrip.Items;
+        m.Clear();
+        void Add(string title,Action action)=>m.Add(title,null,(a,b)=>action());
+        Add("Open Deskpond",()=>Open());
+        Add("Show a ripple",Surface);
+        var practice=new Forms.ToolStripMenuItem("Practice");
+        for(int i=0;i<4;i++) {
+            int mode=i;
+            practice.DropDownItems.Add(Encounter.Games[i],null,(a,b)=>Start(mode,0));
+        }
+        m.Add(practice);
+        Add("Choose Fish",()=>Open(1));
+        Add(tank.IsVisible?"Hide Aquarium":"Show Aquarium",ToggleTank);
+        if(tank.IsVisible) {
+            Add(interactive?"Click Through Aquarium":"Interact with Aquarium",()=>Interact(!interactive));
+            var size=new Forms.ToolStripMenuItem("Aquarium Size");
+            foreach(int w in new[]{280,360,560,840,1120}) size.DropDownItems.Add(w+" px",null,(a,b)=>ResizeTank(w));
+            m.Add(size);
+            Add("Arrange Decorations",()=>{Interact(true);arrange=true;});
+        }
+        Add(s.Paused?"Resume ripples":"Pause ripples",Pause);
+        Add("Quit Deskpond",Exit);
+    }
+    void Pause() {s.Paused=!s.Paused;spot.Shell.Hide();s.Write(); Schedule();}
+    void Sound(string name) {
+        if(s.NoSound||testing) return;
+        fx.Open(new Uri(Asset(name+".wav")));fx.Play();
+    }
+    void Audio() {
+        if(testing) return;
+        if(!s.NoMusic&&(home.IsVisible||game.IsVisible)) music.Play(); else music.Pause();
+        if(!game.IsVisible||s.NoSound) {wind.Stop();winding=false;}
+        if((!home.IsVisible&&!game.IsVisible)||s.NoSound) fx.Stop();
+    }
+    void Schedule()=>next=now+s.Delay(Encounter.Rng.NextDouble());
+    void Close() {
+        home.Shell.Hide();spot.Shell.Hide();game.Shell.Hide();
+        Audio();Schedule();
+    }
+    void Open(int index=0) {
+        Close();page=index;tab=0;row=0;detail=-1;
+        home.Center();Audio();
+    }
+    void Surface() {
+        Close();
+        var a=SystemParameters.WorkArea;
+        var mouse=Forms.Control.MousePosition;
+        var dpi=VisualTreeHelper.GetDpi(home);
+        for(int i=0;i<48;i++) {
+            double x=a.Left+Encounter.Rng.NextDouble()*Max(0,a.Width-148);
+            double y=a.Top+Encounter.Rng.NextDouble()*Max(0,a.Height-74);
+            var rect=new Rect(x-16,y-16,180,106);
+            if(rect.Contains(new Point(mouse.X/dpi.DpiScaleX,mouse.Y/dpi.DpiScaleY))) continue;
+            if(tank.IsVisible&&rect.IntersectsWith(new Rect(tank.Shell.Left,tank.Shell.Top,tank.Shell.Width,tank.Shell.Height))) continue;
+            spot.Show(x,y); expires=now+25; return;
+        }
+        Schedule();
+    }
+    int RandomGame() {
+        if(bag.Count==0) {
+            do {bag=new Queue<int>(Enumerable.Range(0,4).OrderBy(i=>Encounter.Rng.Next()));} while(bag.Peek()==lastMode);
+        }
+        return lastMode=bag.Dequeue();
+    }
+    void Start(int mode,int tier=-1) {
+        bool bySpot=spot.IsVisible;
+        Close();frame=null;r=new Encounter(s,mode,tier);ended=false;
+        if(bySpot) game.Show(spot.Shell.Left-130,spot.Shell.Top-68); else game.Center();
+        Audio();Sound("cast");
+    }
+    Encounter frame;
+    void Tap(Point p) {
+        if(ended||r.Pause>0) return;
+        if(frame!=null&&r.Mode!=1&&frame.Attempt==r.Attempt&&frame.Pause==0&&frame.Started==r.Started) r.Age=frame.Age;
+        r.Tap(p);game.InvalidateVisual();
+        if(r.Pause>0) Sound(r.Message.StartsWith("Miss")?"miss":r.Mode==2?"pop":"hook");
+    }
+    void Tick() {
+        double t=watch.Elapsed.TotalSeconds,dt=Min(.1,t-now);now=t;
+        int delay=game.IsVisible&&!ended?16:tank.IsVisible||spot.IsVisible?40:350;
+        if(clock.Interval.TotalMilliseconds!=delay) clock.Interval=TimeSpan.FromMilliseconds(delay);
+        if(tank.IsVisible) {Swim(dt);tank.InvalidateVisual();}
+        if(game.IsVisible&&!ended) {
+            if(r.Tick(dt)) {
+                ended=true; earned=s.Finish(r);s.Write();
+                Sound(r.Score>=r.Goal?"catch":"miss");
+            }
+            bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.NoSound&&!testing;
+            if(pull!=winding) {winding=pull;if(pull)wind.Play();else wind.Pause();}
+            game.InvalidateVisual();
+        } else if(spot.IsVisible) {
+            if(now>=expires) Close(); else spot.InvalidateVisual();
+        } else if(now>=next&&!game.IsVisible&&!home.IsVisible) {
+            if(s.Allowed(DateTime.Now)) Surface();else Schedule();
+        }
+    }
+    void Ripple() {
+        var v=spot;
+        v.D.DrawEllipse(new SolidColorBrush(Color.FromArgb(86,9,92,142)),null,new Point(74,40),66,24);
+        for(int i=0;i<3;i++) {
+            double u=(now*.5+i/3.0)%1;
+            v.D.PushOpacity(1-u);
+            v.D.DrawEllipse(null,new Pen(B(0xb9ffff),2),new Point(74,40),20+50*u,6+20*u);
+            v.D.Pop();
+        }
+        v.Bobber(74,33+3*Sin(now*4),FloatColor);
+    }
+}

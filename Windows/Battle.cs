@@ -1,0 +1,102 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+using static View;
+using static System.Math;
+
+partial class Deskpond {
+    void Battle() {
+        var v=game;
+        v.Background(19,.56);
+        v.Button("×",372,8,28,27,Close,Ink,17);
+        v.Box(10,9,166,26,Ink,13);
+        v.Text("Score",22,12,14);
+        v.Text(r.Score+" / "+r.Goal,163,12,14,Gold,2);
+        v.Button(Encounter.Tiers[r.Tier]+(r.Practice&&!ended?"   ›":""),185,9,116,26,()=>{
+            if(r.Practice&&!ended) Start(r.Mode,(r.Tier+1)%5);
+        },Ink,13);
+        v.Box(307,9,58,26,Ink,13);
+        v.Text(r.Mode==1?(5-r.Age).ToString("0.0")+"s":Min(5,r.Attempt+1)+"/5",336,12,14,White,1);
+        if(ended) {
+            bool win=r.Score>=r.Goal;
+            v.Fish(r.Id,87,101,134);
+            v.Text(win?Catalog.Fish[r.Id].Name:"Got away",168,55,20,win?Gold:White);
+            v.Text((r.Practice?"Practice":win?Length(r.MM):"Try another ripple")+(earned>0?"    +"+earned+" coins":""),168,85,15,Mint);
+            v.Text(r.Score==500?"Perfect 500!":Encounter.Games[r.Mode],168,111,14,Soft);
+            v.Button(r.Practice?"Play again":"Journal",20,155,180,38,()=>{if(r.Practice)Start(r.Mode,r.Tier);else{Open(1);tab=r.Id/35;row=r.Id%35/5;}},Blue);
+            v.Button("Done",208,155,180,38,Close,Mint);return;
+        }
+        frame=r.Snapshot();
+        if(r.Practice) v.Text("PRACTICE",17,40,10,Mint);
+        var p=r.Target;
+        bool good=Abs(r.Offset)<=r.Perfect;
+        string hint;
+        switch(r.Mode) {
+        case 0:
+            v.Dot(p.X,p.Y,32,0x135667);
+            v.Fish(r.Id,p.X,p.Y,50);
+            v.Dot(p.X,p.Y,32,Mint,2*(r.Perfect-1.5));
+            v.Dot(p.X,p.Y,32+r.Offset,good?Gold:White,3);
+            hint=good?"Tap for 100!":"Tap when the rings meet";
+            break;
+        case 1:
+            v.Line(r.Lure.X-18,0,r.Lure.X,r.Lure.Y,White);
+            v.Fish(r.Id,p.X,p.Y,72);
+            v.Dot(r.Lure.X,r.Lure.Y,r.Radius,r.OnFish?Mint:Gold,3);
+            v.Bobber(r.Lure.X,r.Lure.Y,FloatColor);
+            hint=r.Started?"Stay on the fish   "+r.Tracked.ToString("0.00")+"s":"Hold and drag onto the fish";
+            break;
+        case 2:
+            v.D.PushOpacity(.55);v.Dot(p.X,p.Y,r.Radius,0x45d6d8);v.D.Pop();
+            v.Fish(r.Id,p.X,p.Y,r.Radius*1.5);
+            v.Dot(p.X,p.Y,r.Radius+4,Mint,2);
+            v.Dot(p.X-r.Radius*.53,p.Y-r.Radius*.57,4,White);
+            hint=r.Started?"Pop now   +"+r.PopValue:"Tap to start    ·    Pop 5 bubbles";
+            break;
+        default:
+            Dial(v);
+            hint=good?"Tap for 100!":"Tap when the arrow hits gold";
+            break;
+        }
+        if(r.Pause>0) hint=r.Message;
+        v.Box(55,172,298,29,Ink,14);
+        v.Text(hint,204,176,14,r.Pause>0?Gold:White,1);
+    }
+    void Dial(View v) {
+        var d=v.D;
+        d.PushTransform(new TranslateTransform(204,104));
+        v.Line(-143,19,151,-58,Ink,9);
+        v.Line(-143,19,151,-58,Soft,5);
+        v.Line(-142,19,-59,-3,0xab612f,19);
+        v.Line(-142,16,-59,-6,0xffca84,8);
+        for(int i=0;i<8;i++) v.Line(-140+i*10,9-i*2.6,-136+i*10,27-i*2.6,0x965332,2);
+        v.Line(42,35,96,-28,Mint,1.4);v.Line(96,-28,142,-45,Mint,1.4);
+        v.Dot(96,-28,4,Soft,2);v.Dot(142,-45,4,Soft,2);
+        double x=156+4*Sin(now*2);
+        v.Line(142,-45,x,17,Mint);v.Bobber(x,20,FloatColor);
+        d.DrawEllipse(Gradient(0xadcede,0x25415f),new Pen(B(Ink),2),new Point(),62,62);
+        v.Dot(0,0,57,Ink);
+        for(int i=0;i<6;i++) v.Dot(0,0,45+2*i,0x54dfe1,1.2);
+        v.Dot(0,0,41,Panel);v.Dot(0,0,40,Soft,2);
+        double a=r.Perfect*PI/34;
+        d.PushTransform(new RotateTransform(r.Zone*180/PI));
+        var zone=new StreamGeometry();
+        using(var path=zone.Open()) {
+            path.BeginFigure(new Point(58*Cos(a),-58*Sin(a)),true,true);
+            path.ArcTo(new Point(58*Cos(a),58*Sin(a)),new Size(58,58),0,false,SweepDirection.Clockwise,true,false);
+            path.LineTo(new Point(41*Cos(a),41*Sin(a)),true,false);
+            path.ArcTo(new Point(41*Cos(a),-41*Sin(a)),new Size(41,41),0,false,SweepDirection.Counterclockwise,true,false);
+        }
+        d.DrawGeometry(B(Abs(r.Offset)<=r.Perfect?0xffef70:0xffb631),new Pen(B(White),1.3),zone);
+        d.Pop();
+        d.PushTransform(new RotateTransform(r.Angle*180/PI));
+        for(int i=0;i<10;i++) {
+            double t=i*PI/5;v.Dot(28*Cos(t),28*Sin(t),6,Ink);v.Dot(28*Cos(t),28*Sin(t),6,Blue,1.5);
+        }
+        v.Line(-31,0,37,0,Soft,8); v.Dot(-31,0,10,Ink);v.Dot(-31,0,8,0xe79753);v.Dot(-31,0,3,Panel);
+        d.DrawGeometry(Gradient(0xffffff,0x16deff),new Pen(B(Ink),1.5),Geometry.Parse("M 9,-3 L 36,-6 61,0 36,6 9,3 Z"));
+        v.Line(13,0,54,0,White,2);
+        v.Dot(0,0,15,Ink);v.Dot(0,0,13,Gold);v.Dot(0,0,10,Blue);v.Dot(0,0,6,0xfdb66c);v.Line(-4,0,4,0,Ink,2);
+        d.Pop();d.Pop();
+    }
+}

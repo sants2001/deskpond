@@ -1,0 +1,73 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Media;
+using System.Windows.Threading;
+using static View;
+
+partial class Deskpond {
+    static void Require(bool ok,string name) {
+        if(!ok) throw new InvalidOperationException(name);
+        File.AppendAllText("test.txt",name+" passed\n");
+    }
+    void Capture(View v,string name) {
+        v.InvalidateVisual();v.Shell.UpdateLayout();
+        v.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+        var image=new RenderTargetBitmap((int)v.W,(int)v.H,96,96,PixelFormats.Pbgra32);
+        image.Render(v);
+        var pixels=new byte[image.PixelWidth*image.PixelHeight*4];
+        image.CopyPixels(pixels,image.PixelWidth*4,0);
+        if(pixels.Distinct().Count()<20) throw new InvalidOperationException(name+" blank");
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using(var stream=File.Create(name+".png")) png.Save(stream);
+    }
+    void Check() {
+        File.WriteAllText("test.txt","Deskpond Windows x64\n");
+        Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");
+        Require(Enumerable.Range(0,105).All(i=>Sprite(i).PixelWidth==204)&&Catalog.Fish.Length==105,"105 species");
+        Require(Enumerable.Range(0,1000).GroupBy(Encounter.Rarity).Select(g=>g.Count()).SequenceEqual(new[]{520,280,140,50,10}),"Rarity distribution");
+        Require(Encounter.Pool(4)==2&&Encounter.Pool(5)==0&&Encounter.Pool(12)==1&&Encounter.Pool(18)==2,"Pool edges");
+        Require(Enumerable.Range(0,4).Select(i=>RandomGame()).Distinct().Count()==4,"Game mix");
+        s.Pace=3;Require(s.Delay(0)==10&&s.Delay(1)==30,"Random test interval bounds");
+        Capture(home,"Lake");Surface();Capture(spot,"Ripple");
+        Require(spot.IsVisible&&!home.IsVisible,"Desktop ripple");
+        for(int m=0;m<4;m++) for(int g=0;g<5;g++) {
+            Start(m,g);r.Phase=0;r.Age=m==1?0:r.Beat*.72;
+            if(g==0) Capture(game,"Play"+m);
+            if(m==1) {
+                for(int i=0;i<101;i++){r.Tap(r.Target);if(r.Tick(.05)) break;}
+            } else {
+                if(m==2) r.Tap(r.Target);
+                for(int i=0;i<5;i++) {
+                    r.Age=m==2?.1:r.Beat;
+                    r.Tap(r.Target);
+                    r.Tick(.6);
+                }
+            }
+            if(r.Score!=500||s.Finish(r)!=0) throw new Exception("Scoring "+m+" "+g+" "+r.Score);
+        }
+        Require(s.Book.Count==0&&s.Coins==0&&s.Best.Count(b=>b==500)==20,"All games and tiers, isolated practice scores");
+        Start(0);r.Age=r.Beat;r.Attempt=4;r.Score=400;
+        Capture(game,"Rings");Tap(r.Target);r.Pause=.001;now=-1;Tick();
+        Require(ended&&s.Coins>0&&s.Book.Count==1,"Packaged catch, payout and journal");
+        Capture(game,"Catch");
+        s.Coins=50000;
+        for(int i=0;i<23;i++) if(!s.Equip(i)) throw new Exception("Shop "+i);
+        s.Decor=new System.Collections.Generic.List<int>{11,13,16};s.Scene=19;
+        s.Lineup=new System.Collections.Generic.List<int>{2,10,14,23,32};
+        for(int i=0;i<5;i++) s.Book.Add(new Catch{Id=i,MM=100,Date=DateTime.Now});
+        s.Write();var saved=Save.Load();
+        Require(saved.Rod==10&&saved.Lineup.Count==5&&saved.Book.Count==6&&saved.Best[20]==500,"Save round trip");
+        for(int i=1;i<=4;i++){Open(i);Capture(home,"Page"+i);}
+        Open(2);tab=2;Capture(home,"Shop");
+        Close();ToggleTank();ResizeTank(560);Interact(true);
+        for(int i=0;i<360;i++){now+=.04;Swim(.04);}
+        Capture(tank,"Aquarium");
+        Interact(false);Capture(tank,"Glass");
+        Require(tank.IsVisible&&!interactive,"Silent aquarium and click-through toggle");
+        ToggleTank();Close();
+    }
+}
