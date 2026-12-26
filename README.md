@@ -10,9 +10,11 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 
 [**Download Deskpond 1.10 for Mac**](https://github.com/sants2001/deskpond/releases/download/v1.10.0/Deskpond-1.10.0-macOS-arm64.zip) · [Release notes](https://github.com/sants2001/deskpond/releases/tag/v1.10.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
-Apple silicon · macOS 13 or later · Free · Single player
+Free · Single player · **12.34 MB download · 13.22 MB unzipped**
 
 </div>
+
+Requires a Mac with Apple silicon (M1 or later) running macOS 13 Ventura or later. This build doesn’t run on Intel Macs, Windows, Linux, iPhone, iPad or Android.
 
 > The Mac download is signed with Developer ID and notarized by Apple. Unzip it, drag **Deskpond** to **Applications**, then open it. macOS may ask you to confirm the first launch. If you tried the earlier 1.10 preview, quit it before replacing the app. Your collection stays on this Mac.
 
@@ -29,9 +31,15 @@ Apple silicon · macOS 13 or later · Free · Single player
 
 **Want a quick round?** Choose **Practice** in the menu bar to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
 
-## A tank for the corner of your screen
+## Move the aquarium anywhere on your screen
 
-Pick your catches in **Choose Fish**, then turn on **Show Aquarium**. The tank is silent and lets clicks pass through to your work. Switch to **Interact with Aquarium** to feed the fish, inspect a catch, move the tank or resize it.
+Pick your catches in **Choose Fish**, then select **Show Aquarium**. The tank starts in the bottom right and lets clicks pass through to the apps behind it.
+
+1. Click the bobber in the Mac menu bar and choose **Interact with Aquarium**.
+2. Drag **empty water** to move the whole tank. Clicking a fish opens its details. Drag the top-left arrow to resize the tank.
+3. Click the checkmark at the top right to let clicks pass through to your work again. Deskpond remembers the tank’s position and size.
+
+For a quick preset, open **Move to Corner** or **Aquarium Size** from the bobber menu. To feed your fish, click empty water in interaction mode.
 
 Buy a decoration in **Tackle → Decor** and select **Arrange**. Drag it into place, pull the corner to resize, then click **Done**. Each background remembers its own layout.
 
