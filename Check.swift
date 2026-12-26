@@ -134,7 +134,48 @@ struct Check {
         print("Shop passed, including old saves, free swaps, decor, all five rod perks and perfect payouts.")
     }
 
+    static func updateChecks() throws {
+        let suite = "Deskpond-test-" + UUID().uuidString
+        let store = UserDefaults(suiteName: suite)!
+        defer { store.removePersistentDomain(forName: suite) }
+        let original = Data(#"{"owned":[0,3,2,25],"angler":{"rank":8,"progress":1,"modes":[]},"quiet":true,"float":0,"paused":false,"theme":1,"coins":4297,"book":{"Clownfish":{"history":[{"mm":98,"date":721692800}],"number":1,"best":98},"Whale Shark":{"best":8522,"history":[{"date":721692800,"mm":8522}],"number":1}},"rod":2,"bestScores":{"fishing.Gold Dial.0":500},"lineup":[2,32],"layouts":{"40":{"25":{"x":348,"size":87,"bottom":242}}},"decorations":[25],"pace":2}"#.utf8)
+        store.set(original, forKey: Save.key)
+        var after = try Save.load(from: store, version: "1.13.0")
+        precondition(after.total == 2 && after.coins == 4297 && after.currentRank.rank == 8)
+        precondition(after.best(.dial, .common, practice: false) == 500 && after.lineup == [2,32])
+        precondition(after.layout(for: .reef)[25] == DecorPlacement(348,242,87))
+        precondition(after.book["Clownfish"]?.history?.first?.mm == 98 && after.quiet && after.rod == 2)
+        after.persist(to: store)
+        let expected = try JSONSerialization.jsonObject(with: original) as! NSDictionary
+        let actual = try JSONSerialization.jsonObject(with: store.data(forKey: Save.key)!) as! NSDictionary
+        precondition(expected == actual)
+        after.coins += 1
+        after.persist(to: store)
+        _ = try Save.load(from: store, version: "1.13.0")
+        precondition(store.data(forKey: Save.key + ".backup") == original)
+        let corrupted = Data("invalid".utf8)
+        store.set(corrupted, forKey: Save.key)
+        precondition((try? Save.load(from: store, version: "1.14.0")) == nil)
+        precondition(store.data(forKey: Save.key) == corrupted && store.data(forKey: Save.key + ".backup") == original)
+        store.removeObject(forKey: Save.key)
+        precondition((try? Save.load(from: store, version: "1.14.0")) == nil)
+        for (remote, expected) in [("1.13.0",false),("1.14.0",true),("1.9.0",false),("1.100.0",true),("2.0.0",true)] {
+            let bytes = Data("{\"mac\":{\"version\":\"\(remote)\"}}".utf8)
+            let value = try UpdateChecker.available(bytes, current: "1.13.0")
+            precondition(value == (expected ? remote : nil))
+        }
+        for invalid in ["1.14","1.14.0-beta","1.14.0/other","1.2.3.4"] {
+            let bytes = Data("{\"mac\":{\"version\":\"\(invalid)\"}}".utf8)
+            do {
+                _ = try UpdateChecker.available(bytes, current: "1.13.0")
+                preconditionFailure("Invalid version accepted")
+            } catch { }
+        }
+        print("1.12 save upgrade, record equality, backups, damaged data and update versions passed.")
+    }
+
     static func main() throws {
+        try updateChecks()
         try shopChecks()
         var counts = [Int](repeating: 0, count: 5)
         for i in 0..<1000 { counts[Grade.roll(i).rawValue] += 1 }
@@ -400,6 +441,9 @@ struct Check {
         let board = Board(frame: NSRect(x: 0, y: 0, width: 432, height: 508))
         board.save = Save()
         board.tide = .night
+        board.updateVersion = "1.14.0"
+        try render("update", width: 432, height: 508) { board.draw(board.bounds) }
+        board.updateVersion = nil
         board.fight = Fight(fish: Catch(tide: .night, index: 29, mm: 10107), rod: 0)
         for page in [Page.lake, .fight, .landed, .journal, .gear, .settings, .escaped] {
             board.page = page

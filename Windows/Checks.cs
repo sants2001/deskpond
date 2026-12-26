@@ -32,6 +32,13 @@ partial class Deskpond {
         Require(Encounter.Pool(4)==2&&Encounter.Pool(5)==0&&Encounter.Pool(12)==1&&Encounter.Pool(18)==2,"Pool edges");
         Require(Enumerable.Range(0,4).Select(i=>RandomGame()).Distinct().Count()==4,"Game mix");
         s.Pace=3;Require(s.Delay(0)==10&&s.Delay(1)==30,"Random test interval bounds");
+        Require(Newer("1.14.0","1.13.0")=="1.14.0" && Newer("1.9.0","1.13.0")==null && Newer("1.13.0","1.13.0")==null,"Update comparison");
+        foreach(var invalid in new[]{"1.14","2.0.0-beta","1.0.0/other","1.2.3.4"}) {
+            try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
+        }
+        available=json.Deserialize<Feed>("{\"windows\":{\"version\":\"1.14.0\"}}").windows.version;
+        Capture(home,"Update");
+        available=null;
         Capture(home,"Lake");Surface();Capture(spot,"Ripple");
         Require(spot.IsVisible&&!home.IsVisible,"Desktop ripple");
         for(int m=0;m<4;m++) for(int g=0;g<5;g++) {
@@ -61,6 +68,21 @@ partial class Deskpond {
         for(int i=0;i<5;i++) s.Book.Add(new Catch{Id=i,MM=100,Date=DateTime.Now});
         s.Write();var saved=Save.Load();
         Require(saved.Rod==10&&saved.Lineup.Count==5&&saved.Book.Count==6&&saved.Best[20]==500,"Save round trip");
+        saved.Place(16).X=288;
+        saved.Placed=true;saved.Left=91;saved.Top=142;saved.Width=520;
+        saved.Rank=8;saved.Progress=1;saved.Quiet=true;
+        saved.Write();
+        var legacy=File.ReadAllText(Save.FileName).Replace("<SavedWith>"+Save.Version+"</SavedWith>","");
+        Require(!legacy.Contains("SavedWith"),"Pre-notifier fixture");
+        File.WriteAllText(Save.FileName,legacy);
+        var restored=Save.Load();
+        restored.Write();
+        Require(File.ReadAllText(Save.FileName+".upgrade")==legacy && json.Serialize(restored)==json.Serialize(saved),"Full upgrade snapshot and field equality");
+        var current=File.ReadAllText(Save.FileName);
+        File.WriteAllText(Save.FileName,"broken");
+        try {Save.Load();throw new Exception("Damaged data accepted");} catch(InvalidDataException) {}
+        Require(File.ReadAllText(Save.FileName)=="broken" && File.ReadAllText(Save.FileName+".upgrade")==legacy,"Keep damaged file and upgrade backup");
+        File.WriteAllText(Save.FileName,current);
         for(int i=1;i<=4;i++){Open(i);Capture(home,"Page"+i);}
         Open(2);tab=2;Capture(home,"Shop");
         Close();ToggleTank();ResizeTank(560);Interact(true);

@@ -68,10 +68,10 @@ partial class Deskpond {
         Menu();
         clock.Tick+=(a,b)=>Tick();
         Schedule(); Open();
-        if(!test) clock.Start();
+        if(!test) {clock.Start();StartUpdates();}
     }
     void Exit() {
-        clock.Stop();tray.Visible=false;tray.Dispose();
+        clock.Stop();updateClock.Stop();client.Dispose();tray.Visible=false;tray.Dispose();
         music.Close();wind.Close();fx.Close();
         foreach(var v in new[]{home,spot,game,tank}) v.Dismiss=null;
         Application.Current.Shutdown();
@@ -98,6 +98,12 @@ partial class Deskpond {
             Add("Arrange Decorations",()=>{Interact(true);arrange=true;});
         }
         Add(s.Paused?"Resume ripples":"Pause ripples",Pause);
+        if(!storeBuild) {
+            m.Add(new Forms.ToolStripSeparator());
+            if(available!=null) Add("Download Deskpond "+available+"…",Download);
+            else Add("Check for Updates…",()=>CheckUpdates(true));
+            m.Add(new Forms.ToolStripMenuItem("Check Automatically",null,(a,b)=>ToggleChecks()){Checked=!settings.Disabled});
+        }
         Add("Quit Deskpond",Exit);
     }
     void Pause() {s.Paused=!s.Paused;spot.Shell.Hide();s.Write(); Schedule();}

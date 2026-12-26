@@ -28,6 +28,13 @@ partial class Deskpond {
             v.Fish(pool*35+10,316,167,96);
             v.Bobber(235,105,FloatColor);
             v.D.Pop();
+            if(available!=null) {
+                v.Box(25,86,406,119,Ink,12,.97);
+                v.Text("Deskpond "+available+" is available",228,96,18,Gold,1);
+                v.Text("Unsigned preview. Extract the entire ZIP after quitting.",228,124,13,White,1);
+                v.Button("Download update",42,153,181,37,Download,Mint);
+                v.Button("Remind me later",233,153,181,37,Later);
+            }
             v.Text(pools[pool]+" pool",20,244,22);
             v.Text(s.Book.Select(c=>c.Id).Distinct().Count()+" / 105 found",435,250,15,Mint,2);
             v.Text("Rank "+s.Rank+"    "+s.Mission,20,281,15,Soft);

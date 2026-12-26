@@ -43,6 +43,12 @@ The Windows version has its own interface and aquarium animation. The Windows pr
 
 [View the gallery](https://fishdesk.app/#screenshots) · Mac gameplay over sample workspaces.
 
+## Updating Deskpond
+
+Install 1.13.0 or later once to get automatic checks. Direct downloads check for new versions on launch and about once a day while running. A notice appears in the Lake panel. Choose **Download update** to open the matching GitHub ZIP or **Remind me later** to wait a day. The menu bar or tray also has **Check for Updates** and a **Check Automatically** toggle. Store packages leave updates to Microsoft.
+
+Quit the old copy first. On Mac replace the app in Applications. On Windows extract the new ZIP to a fresh folder and open the new executable. Keep the same computer and user account. These updates preserve local progress and keep a pre-upgrade copy. There is no cross-device sync. [Update and recovery help](https://fishdesk.app/support#updates)
+
 ## Your first catch
 
 1. Choose **Show my first ripple** on Mac or **Show a ripple** on Windows. Close the game panel to wait for random ripples in the background.
@@ -87,11 +93,11 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 
 ## Windows privacy
 
-Deskpond for Windows works offline without a player account. The game does not collect or send personal information to the developer or third parties. It has no ads, analytics or telemetry.
+Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in direct-download builds request the same public release list at fishdesk.app for everyone. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
 
 Deskpond checks the pointer position and available desktop space to place ripples. It uses the local clock for fishing pools, quiet hours and catch times. It does not record your screen or track what you do in other apps.
 
-Your catch history, scores, coins, gear, settings and aquarium layout stay on your PC in `%LOCALAPPDATA%\Deskpond`. To erase your progress, quit Deskpond from the system tray and delete `save.xml`, `save.xml.bak` and `save.xml.new` if present in that folder. This also removes the backup. Starting the game again creates a fresh save.
+Your catch history, scores, coins, gear, settings and aquarium layout stay on your PC in `%LOCALAPPDATA%\Deskpond`. To erase your progress, quit Deskpond from the system tray and delete `save.xml`, `save.xml.bak`, `save.xml.upgrade` and `save.xml.new` if present in that folder. This also removes both backups. Direct-download builds keep version-check preferences in `updates.json`. Starting the game again creates a fresh save.
 
 For support or privacy questions, [open a GitHub issue](https://github.com/sants2001/deskpond/issues). Issues are public. Leave out personal details, private screenshots and save files. Microsoft Store downloads and GitHub support are separate from gameplay and subject to those services’ own privacy policies.
 

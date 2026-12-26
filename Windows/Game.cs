@@ -36,11 +36,28 @@ public class Save {
     public bool Placed;
     public static string FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Deskpond","save.xml");
     static XmlSerializer codec=new XmlSerializer(typeof(Save));
+    public static string Version=>typeof(Save).Assembly.GetName().Version.ToString(3);
+    public string SavedWith;
     public static Save Load() {
-        if(!File.Exists(FileName)) return new Save();
-        using(var stream=File.OpenRead(FileName)) return (Save)codec.Deserialize(stream);
+        if(!File.Exists(FileName)) {
+            if(File.Exists(FileName+".bak") || File.Exists(FileName+".new") || File.Exists(FileName+".upgrade"))
+                throw new InvalidDataException("The main save is missing. Your backup files are untouched. See fishdesk.app/support#updates.");
+            return new Save();
+        }
+        Save value;
+        try {
+            using(var stream=File.OpenRead(FileName)) value=(Save)codec.Deserialize(stream);
+        } catch(InvalidOperationException e) {
+            throw new InvalidDataException("Couldn’t read your save. Your files are untouched. See fishdesk.app/support#updates.", e);
+        }
+        if(value==null || value.Best?.Length!=40 || value.Layout?.Length!=32 ||
+            value.Book==null || value.Owned==null || value.Lineup==null || value.Decor==null)
+            throw new InvalidDataException("Unsupported save. No data changed. See fishdesk.app/support#updates.");
+        if(value.SavedWith!=Version) File.Copy(FileName,FileName+".upgrade",true);
+        return value;
     }
     public void Write() {
+        SavedWith=Version;
         Directory.CreateDirectory(Path.GetDirectoryName(FileName));
         using(var stream=File.Create(FileName+".new")) codec.Serialize(stream,this);
         if(File.Exists(FileName)) File.Replace(FileName+".new",FileName,FileName+".bak");

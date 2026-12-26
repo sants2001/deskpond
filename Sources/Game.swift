@@ -412,9 +412,17 @@ struct Save: Codable {
     static let rates = ["Often", "Relaxed", "Sparse", "Test"]
     static let key = "fishing-v1"
 
-    static func load() -> Save {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              var save = try? JSONDecoder().decode(Save.self, from: data) else { return Save() }
+    static func load(from store: UserDefaults, version: String) throws -> Save {
+        guard store.object(forKey: key) != nil else {
+            guard store.object(forKey: key + ".backup") == nil else { throw CocoaError(.fileReadCorruptFile) }
+            return Save()
+        }
+        guard let data = store.data(forKey: key) else { throw CocoaError(.fileReadCorruptFile) }
+        var save = try JSONDecoder().decode(Save.self, from: data)
+        if store.string(forKey: key + ".version") != version {
+            store.set(data, forKey: key + ".backup")
+            store.set(version, forKey: key + ".version")
+        }
         save.updateNames()
         return save
     }
@@ -451,12 +459,18 @@ struct Save: Codable {
             "Astral Whale": "Humpback Whale"
         ]
         for (old, new) in names {
-            if let record = book.removeValue(forKey: old) { book[new] = record }
+            guard var record = book.removeValue(forKey: old) else { continue }
+            if let existing = book[new] {
+                record.number += existing.number
+                record.best = max(record.best, existing.best)
+                record.history = ((record.history ?? []) + (existing.history ?? [])).sorted { $0.date < $1.date }
+            }
+            book[new] = record
         }
     }
 
-    func persist() {
-        UserDefaults.standard.set(try! JSONEncoder().encode(self), forKey: Self.key)
+    func persist(to store: UserDefaults = .standard) {
+        store.set(try! JSONEncoder().encode(self), forKey: Self.key)
     }
 
     mutating func land(_ fish: Catch, value: Int? = nil) {

@@ -4,6 +4,7 @@ import ServiceManagement
 enum Page { case scores, lineup, lake, journal, gear, settings, fight, landed, escaped }
 
 enum Action {
+    case getUpdate, postponeUpdate
     case scores(Bool), pick(Int), stockPage(Int), autoStock, close, first, reel, nextTier, practice(ReelGame), editDecor, aquarium, page(Page), pool(Int), inspect(Int), history(Int), music, effects, shop(ShopTab), preview(ShopItem), item(ShopItem), pause, quiet, pace, login
 }
 
@@ -20,7 +21,8 @@ final class Board: NSView {
     static let fullSize = NSSize(width: 432, height: 508)
     static let playSize = NSSize(width: 360, height: 246)
     var playing: Bool { page == .fight || page == .landed || page == .escaped }
-    var save = Save.load()
+    var save = Save()
+    var updateVersion: String?
     var shopItem = ShopItem.bamboo
     var page = Page.lake
     weak var blur: NSVisualEffectView?
@@ -120,6 +122,13 @@ final class Board: NSView {
             pixels(8, 54, 2) { lake(tide, time, save) }
             NSGraphicsContext.restoreGraphicsState()
             drawHome()
+            if let version = updateVersion {
+                bevel(19, 89, 394, 108, ink)
+                label("Deskpond \(version) is available", 216, 100, 15, gold, .center)
+                label("Download the ZIP, then replace the app.", 216, 122, 13, light, .center)
+                button("Download update", 32, 148, 181, 34, .getUpdate, mint)
+                button("Remind me later", 221, 148, 178, 34, .postponeUpdate)
+            }
         case .fight, .escaped, .landed: break
         case .scores: drawScores()
         case .lineup: drawLineup()

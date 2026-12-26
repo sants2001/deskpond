@@ -56,6 +56,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var spotWindow = overlay(spot)
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let sound = Sound()
+    let updates = UpdateChecker()
     var alarm: Timer?
     var animation: Timer?
     var lastFrame = 0.0
@@ -68,6 +69,24 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        do {
+            board.save = try Save.load(from: .standard, version: updates.version)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Deskpond couldn’t read your save"
+            alert.informativeText = "Your data was left untouched. Quit and check the support page before continuing."
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Support")
+            if alert.runModal() == .alertSecondButtonReturn {
+                NSWorkspace.shared.open(URL(string: "https://fishdesk.app/support#updates")!)
+            }
+            NSApp.terminate(nil)
+            return
+        }
+        updates.start { [weak self] version in
+            self?.board.updateVersion = version
+            self?.board.needsDisplay = true
+        }
         let icon = NSImage(size: NSSize(width: 22, height: 22), flipped: true) { _ in
             pixels(0, 0, 2) {
                 sprite([".....#.....", "....###....", ".....#.....", "...#####...", "..#######..",
@@ -173,7 +192,22 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if spotWindow.isVisible { add("Cast now", #selector(cast)) }
         add(board.save.paused ? "Resume ripples" : "Pause ripples", #selector(togglePause))
         menu.addItem(.separator())
+        add(board.updateVersion.map { "Download Deskpond " + $0 + "…" } ?? "Check for Updates…", #selector(checkUpdates))
+        let auto = menu.addItem(withTitle: "Check Automatically", action: #selector(toggleUpdates), keyEquivalent: "")
+        auto.target = self
+        auto.state = updates.enabled ? .on : .off
+        menu.addItem(.separator())
         add("Quit Deskpond", #selector(quit))
+    }
+
+    @objc func checkUpdates() {
+        if board.updateVersion != nil { handle(.getUpdate) }
+        else { updates.check(manual: true) }
+    }
+
+    @objc func toggleUpdates() {
+        updates.enabled.toggle()
+        if updates.enabled { updates.check() }
     }
 
     @objc func quit() { NSApp.terminate(nil) }
@@ -367,6 +401,10 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func handle(_ action: Action) {
         board.notice = ""
         switch action {
+        case .getUpdate:
+            if let version = board.updateVersion { updates.download(version) }
+        case .postponeUpdate:
+            updates.later()
         case .close, .first:
             let cancel = board.page == .fight
             board.page = .lake
