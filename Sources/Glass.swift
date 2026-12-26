@@ -96,87 +96,163 @@ extension Board {
     }
 
     private func drawDial(_ game: Fight) {
-        let context = NSGraphicsContext.current!.cgContext
-        let cyan = color(0x51edff)
-        let amber = color(0xffc537)
-        let bright = color(0xfff7bb)
-        let locked = game.elapsed < 0 ? game.lastPoints == 100 : game.aligned
         if game.elapsed >= 0 { displayedOffset = game.ringOffset }
-        context.saveGState()
-        defer { context.restoreGState() }
-        context.translateBy(x: 204, y: 104)
-        func circle(_ radius: CGFloat) -> NSBezierPath {
-            NSBezierPath(ovalIn: NSRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
+        let locked = game.elapsed < 0 ? game.lastPoints == 100 : game.aligned
+        let ctx = NSGraphicsContext.current!.cgContext
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setShouldAntialias(true)
+        ctx.translateBy(x: 204, y: 104)
+        let edge = 0x041127
+        let steel = [0xc9f5fa, 0x558ba3, 0x234462, 0x0c2238, 0x74afbe]
+        let brass = [0xffefae, 0xeca357, 0x9a4e26, 0x6a341d, 0xedab69]
+        let cork = [0x98532e, 0xfac483, 0xe49856, 0xac5732, 0x632f26]
+
+        func circle(_ r: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> NSBezierPath {
+            NSBezierPath(ovalIn: CGRect(x: x - r, y: y - r, width: 2*r, height: 2*r))
         }
-        func glow(_ c: NSColor, _ blur: CGFloat) {
-            context.setShadow(offset: .zero, blur: blur, color: c.cgColor)
+        func stroke(_ path: NSBezierPath, _ tint: Int, _ width: CGFloat) {
+            color(tint).setStroke()
+            path.lineWidth = width
+            path.stroke()
         }
-        func stroke(_ p: NSBezierPath, _ c: NSColor, _ width: CGFloat) {
-            c.setStroke()
-            p.lineWidth = width
-            p.stroke()
+        func finish(_ path: NSBezierPath, _ colors: [Int], _ angle: CGFloat = 90, rim: CGFloat = 1) {
+            NSGradient(colors: colors.map(color))!.draw(in: path, angle: angle)
+            stroke(path, edge, rim)
         }
-        glow(cyan.withAlphaComponent(0.66), 8)
-        stroke(circle(63), cyan.withAlphaComponent(0.6), 0.8)
-        color(0x0c122d).setFill()
-        circle(58).fill()
-        let track = circle(58)
-        track.append(circle(49))
-        track.windingRule = .evenOdd
-        NSGradient(colors: [cyan, color(0x0081d8), cyan])!.draw(in: track, angle: 65)
-        stroke(circle(58), color(0xb5fbff), 1)
-        stroke(circle(49), cyan, 0.8)
-        context.saveGState()
-        context.rotate(by: game.zoneAngle)
+        func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ colors: [Int], radius: CGFloat = 2) {
+            finish(pill(CGRect(x: x, y: y, width: w, height: h), radius: radius), colors)
+        }
+
+        ctx.saveGState()
+        ctx.rotate(by: -0.26)
+        ctx.translateBy(x: 0, y: -17)
+        let shaft = NSBezierPath()
+        shaft.move(to: CGPoint(x: 40, y: -5))
+        shaft.line(to: CGPoint(x: 162, y: -2))
+        shaft.line(to: CGPoint(x: 162, y: 2))
+        shaft.line(to: CGPoint(x: 40, y: 5))
+        shaft.close()
+        finish(shaft, steel)
+        for x: CGFloat in [92, 147] {
+            let guide = NSBezierPath()
+            guide.move(to: CGPoint(x: x - 10, y: 3))
+            guide.line(to: CGPoint(x: x - 2, y: 12))
+            guide.line(to: CGPoint(x: x + 10, y: 3))
+            stroke(guide, edge, 4)
+            stroke(guide, 0x7497ae, 2)
+            stroke(circle(4, x: x, y: 14), edge, 3)
+            stroke(circle(4, x: x, y: 14), 0xb3d7de, 1.5)
+            for offset: CGFloat in [-13, 8] {
+                bar(x + offset, -4, 6, 8, brass, radius: 1)
+            }
+        }
+        let line = NSBezierPath()
+        line.move(to: CGPoint(x: 12, y: 68))
+        line.curve(to: CGPoint(x: 92, y: 14), controlPoint1: CGPoint(x: 47, y: 59 + sin(time * 4) * 2),
+                   controlPoint2: CGPoint(x: 74, y: 25))
+        line.curve(to: CGPoint(x: 147, y: 14), controlPoint1: CGPoint(x: 106, y: 9), controlPoint2: CGPoint(x: 132, y: 12))
+        let sway = sin(time * 2.3) * 0.08
+        line.curve(to: CGPoint(x: 147 + sin(0.26 + sway) * 58, y: 14 + cos(0.26 + sway) * 58),
+                      controlPoint1: CGPoint(x: 156, y: 20), controlPoint2: CGPoint(x: 154, y: 38))
+        stroke(line, 0x78e1da, 1.2)
+        ctx.saveGState()
+        ctx.translateBy(x: 147, y: 14)
+        ctx.rotate(by: -0.26 - sway)
+        ctx.translateBy(x: 0, y: 68)
+        bar(-1.5, -12, 3, 27, steel)
+        finish(circle(7), [0xe6ffff, 0x83bccd], 60)
+        let cap = NSBezierPath()
+        cap.appendArc(withCenter: .zero, radius: 7, startAngle: 180, endAngle: 360)
+        cap.close()
+        finish(cap, [0xffad85, 0xfc583f, 0xc52e2a], 60)
+        tile(-4, -4, 3, 1, 0xfff8cd)
+        ctx.restoreGState()
+        bar(-155, -9, 115, 18, steel, radius: 6)
+        bar(-143, -10, 73, 20, cork, radius: 5)
+        for i in 0..<7 {
+            let x = -138 + i * 10
+            tile(x, -9, 1, 18, 0x9f593a)
+            tile(x + 1, -7, 1, 9, 0xfcc788)
+            tile(x + 3, i * 7 % 12 - 6, 3, 1, 0x9b5434)
+            tile(x + 6, i * 9 % 11 - 5, 2, 1, 0xffda95)
+        }
+        bar(-148, -10, 6, 20, brass)
+        bar(-78, -11, 8, 22, brass)
+        bar(-70, -10, 19, 20, steel)
+        for i in 0..<4 { tile(-67 + i * 4, -9, 2, 18, 0x0a223a) }
+        bar(40, -8, 25, 16, steel)
+        bar(61, -8, 6, 16, brass)
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 7, color: color(edge).cgColor)
+        finish(circle(62), steel, 62, rim: 2)
+        ctx.restoreGState()
+        stroke(circle(60), 0x87b6c5, 0.8)
+        finish(circle(57), [0x146482, 0x041a34, 0x0c4766], 60, rim: 2)
+        for i in 0..<6 {
+            stroke(circle(45 + CGFloat(i) * 1.9), i.isMultiple(of: 2) ? 0x2daebf : 0x68efea, 1.1)
+        }
+        finish(circle(43), steel, 62, rim: 1.5)
+        finish(circle(40), [0x244d69, 0x10243d, 0x29607b], 75)
+        stroke(circle(38), 0x82abbd, 0.6)
+        ctx.saveGState()
+        ctx.rotate(by: game.needleAngle)
+        for _ in 0..<10 {
+            ctx.rotate(by: .pi / 5)
+            let vent = pill(CGRect(x: 19, y: -5.5, width: 16, height: 11), radius: 5)
+            stroke(vent, 0x518da2, 1.8)
+            color(edge).setFill()
+            vent.fill()
+            for x in [25, 28, 31] { tile(x, -3, 1, 6, 0x19546c) }
+        }
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.rotate(by: game.zoneAngle)
         let arc = CGMutablePath()
         let a = game.zoneHalfWidth
         arc.addArc(center: .zero, radius: 58, startAngle: -a, endAngle: a, clockwise: false)
-        arc.addArc(center: .zero, radius: 39, startAngle: a, endAngle: -a, clockwise: true)
+        arc.addArc(center: .zero, radius: 41, startAngle: a, endAngle: -a, clockwise: true)
         arc.closeSubpath()
-        glow(amber, locked ? 14 : 7)
-        context.addPath(arc)
-        context.setFillColor((locked ? bright : amber).cgColor)
-        context.setStrokeColor(bright.cgColor)
-        context.setLineWidth(1.5)
-        context.drawPath(using: .fillStroke)
-        for i in 0..<18 {
-            let phase = (time * 0.77 + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
-            let theta = sin(Double(i) * 2.9) * a
-            let radius = 56 + 12 * phase
-            bright.withAlphaComponent(1 - phase).setFill()
-            let size = CGFloat(i % 2 + 1)
-            NSRect(x: cos(theta) * radius, y: sin(theta) * radius, width: size, height: size).fill()
+        ctx.setShadow(offset: .zero, blur: locked ? 12 : 6, color: color(0xffad21).cgColor)
+        ctx.addPath(arc)
+        ctx.setFillColor(color(locked ? 0xffea75 : 0xffb624).cgColor)
+        ctx.setStrokeColor(color(0xfff3b1).cgColor)
+        ctx.setLineWidth(1.5)
+        ctx.drawPath(using: .fillStroke)
+        tile(50, -1, 9, 2, 0xffffe7)
+        if locked {
+            for i in 0..<10 {
+                let phase = (time * 2 + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
+                let theta = sin(Double(i) * 2.9) * a
+                let r = 58 + 11 * phase
+                ctx.setAlpha(1 - phase)
+                sparkle(Int(cos(theta)*r), Int(sin(theta)*r), 1, 0xfff8bf)
+            }
         }
-        context.restoreGState()
-        glow(amber, 12)
-        amber.setFill()
-        circle(15).fill()
-        stroke(circle(15), bright, 1.2)
-        glow(.white, 4)
-        for i in 0..<8 {
-            context.rotate(by: .pi / 4)
-            let ray = NSBezierPath()
-            ray.move(to: CGPoint(x: -1.6, y: 0))
-            ray.line(to: CGPoint(x: 0, y: i % 2 == 0 ? 20 : 9))
-            ray.line(to: CGPoint(x: 1.6, y: 0))
-            bright.setFill()
-            ray.fill()
-        }
-        context.rotate(by: game.needleAngle)
-        glow(locked ? amber : cyan, 6)
-        let needle = NSBezierPath()
-        needle.move(to: CGPoint(x: 23, y: 0))
-        needle.line(to: CGPoint(x: 52, y: -3.5))
-        needle.line(to: CGPoint(x: 66, y: 0))
-        needle.line(to: CGPoint(x: 52, y: 3.5))
-        needle.close()
-        (locked ? color(0xff9316) : color(0x009dea)).setFill()
-        needle.fill()
-        stroke(needle, locked ? amber : cyan, 1)
-        let core = NSBezierPath()
-        core.move(to: CGPoint(x: 28, y: 0))
-        core.line(to: CGPoint(x: 64, y: 0))
-        stroke(core, .white, 1.6)
+        ctx.restoreGState()
+
+        ctx.rotate(by: game.needleAngle)
+        bar(-33, -5, 70, 10, steel, radius: 5)
+        bar(-37, -10, 17, 20, brass, radius: 7)
+        bar(-38, -9, 16, 18, cork, radius: 7)
+        finish(circle(3.5, x: -30), steel)
+        let pointer = NSBezierPath()
+        pointer.move(to: CGPoint(x: 8, y: -3))
+        pointer.line(to: CGPoint(x: 38, y: -6))
+        pointer.line(to: CGPoint(x: 61, y: 0))
+        pointer.line(to: CGPoint(x: 38, y: 6))
+        pointer.line(to: CGPoint(x: 8, y: 3))
+        pointer.close()
+        finish(pointer, [0xffffff, 0x30f9ff, 0x007eac], 90, rim: 1.6)
+        tile(15, -1, 39, 2, 0xffffff)
+        finish(circle(15), brass, 65, rim: 1.6)
+        finish(circle(11.5), steel, 55)
+        stroke(circle(9), 0x8fd7db, 0.8)
+        finish(circle(6), brass, 62)
+        tile(-4, -1, 8, 2, edge)
     }
 
     private func drawTapGame(_ game: Fight) {

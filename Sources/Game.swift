@@ -278,7 +278,7 @@ enum ShopItem: Int, CaseIterable {
         case .cherry: return ("Cherry", 0, 0xff5843, "Classic scarlet bobber.")
         case .mint: return ("Mint", 45, 0x42edab, "Cool sea-glass green.")
         case .honey: return ("Honey", 155, 0xffbf26, "Golden sunset yellow.")
-        case .tempo: return ("Tempo", 480, 0x66dcff, "20% slower rings and dial needle.")
+        case .tempo: return ("Tempo", 480, 0x66dcff, "20% slower rings and reel arrow.")
         case .trawler: return ("Trawler", 520, 0xfb826f, "Adds 14 px to the Fish Chase radius.")
         case .foam: return ("Foam", 560, 0x88f7eb, "Bubbles last 0.34s longer. Extra 0.1s for a perfect pop.")
         case .bounty: return ("Bounty", 950, 0xffcb60, "Raises fish value by 15% before score bonuses.")
@@ -522,7 +522,7 @@ enum ReelGame: String, CaseIterable {
         switch self {
         case .rings: return "Tap anywhere when the rings meet"
         case .bubbles: return "Pop fast for more points"
-        case .dial: return "Tap when the needle hits gold"
+        case .dial: return "Tap when the arrow hits gold"
         case .chase: return "Keep your catch inside the ring"
         }
     }
