@@ -8,14 +8,13 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 
 <img src="Media/aquarium.gif" width="740" alt="A clownfish ducks behind a shipwreck and reappears while a turtle and a whale shark swim past.">
 
-[**Get the 1.10 test build**](https://github.com/sants2001/deskpond/releases/tag/v1.10.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
+[**Download Deskpond 1.10 for Mac**](https://github.com/sants2001/deskpond/releases/download/v1.10.0/Deskpond-1.10.0-macOS-arm64.zip) · [Release notes](https://github.com/sants2001/deskpond/releases/tag/v1.10.0) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
 Apple silicon · macOS 13 or later · Free · Single player
 
 </div>
 
-> [!IMPORTANT]
-> **The 1.10 Mac download is a test build.** It is ad hoc signed and has not been notarized by Apple. macOS may block it. Review [Apple’s safety guidance](https://support.apple.com/en-us/102445) before opening downloaded software. The older 1.1 release does not include the aquarium.
+> The Mac download is signed with Developer ID and notarized by Apple. Unzip it, drag **Deskpond** to **Applications**, then open it. macOS may ask you to confirm the first launch. If you tried the earlier 1.10 preview, quit it before replacing the app. Your collection stays on this Mac.
 
 ## Your first catch
 
