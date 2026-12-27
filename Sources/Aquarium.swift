@@ -791,14 +791,7 @@ final class Aquarium: NSView {
             NSColor.white.withAlphaComponent(0.7 * fade).setFill()
             NSBezierPath(ovalIn: NSRect(x: x - 0.59 * r, y: y - 0.72 * r, width: 1.5, height: 1.5)).fill()
         }
-        let surface = NSBezierPath()
-        for x in stride(from: 0.0, through: 560, by: 4) {
-            let y = 10 + 1.3 * sin(x / 42 + time * 0.67) + 0.7 * cos(x / 16 - time * 0.54)
-            let p = CGPoint(x: x, y: y)
-            if x == 0 { surface.move(to: p) } else { surface.line(to: p) }
-        }
         NSColor.white.withAlphaComponent(0.31).setStroke()
-        surface.stroke()
         mask.lineWidth = 2.4
         mask.stroke()
         let inner = pill(bounds.insetBy(dx: 3, dy: 3), radius: 18)
