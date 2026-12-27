@@ -536,7 +536,7 @@ enum ReelGame: String, CaseIterable {
         switch self {
         case .rings: return "Tap anywhere when the rings meet"
         case .bubbles: return "Pop fast for more points"
-        case .dial: return "Tap when the arrow hits gold"
+        case .dial: return "Tap on the white center line"
         case .chase: return "Keep your catch inside the ring"
         }
     }
@@ -580,20 +580,26 @@ struct Fight {
     var dialRound: Int { max(0, attempt - (elapsed < 0 ? 1 : 0)) }
     var zoneAngle: Double { phase + Double(dialRound) * 2.4 }
     var direction: Double { tier >= 2 && dialRound % 2 == 1 ? -1 : 1 }
-    var zoneHalfWidth: Double { perfectDistance * .pi / 34 }
-    var needleAngle: Double { zoneAngle - direction * (lastOffset ?? ringOffset) * .pi / 34 }
+    // Keep the scored target still until the next spin starts.
+    private var dialHits: Double { Double(hits - (elapsed < 0 && hit ? 1 : 0)) }
+    var dialWindow: Double { ringPerfectDistance * (1 - 0.10 * dialHits) }
+    var dialGreat: Double { dialWindow * 0.52 }
+    var dialPerfect: Double { 0.70 + pole.assist * 0.06 - 0.025 * dialHits }
+    static let radiansPerOffset = Double.pi / 34
+    var needleAngle: Double { zoneAngle - direction * (lastOffset ?? ringOffset) * Self.radiansPerOffset }
     var feedbackTime: Double { mode == .bubbles ? 0.34 : 0.55 }
     var beat: Double {
         let cadence = [0.0, -0.12, 0.08, -0.06, 0.01][attempt % Self.attempts]
-        let base = [1.35, 1.04, 0.94, 0.85, 0.78][tier] - fish.fraction * 0.055 + (tier == 0 ? 0 : cadence)
+        let duration = [1.35, 1.04, 0.94, 0.85, 0.78][tier] - fish.fraction * 0.055
+        let base = mode == .dial ? duration / (1 + 0.08 * dialHits) : duration + (tier == 0 ? 0 : cadence)
         return pole == .tempo ? base * 1.25 : base
     }
     var ringRadius: Double { 32 }
     var ringSpeed: Double { (66 - ringRadius) / beat }
     var ringOffset: Double { (beat - elapsed) * ringSpeed }
     var band: Double { 3.4 + pole.assist * 0.6 }
-    var perfectDistance: Double { band + 1.5 }
-    var aligned: Bool { abs(ringOffset) <= perfectDistance }
+    var ringPerfectDistance: Double { band + 1.5 }
+    var aligned: Bool { abs(ringOffset) <= (mode == .dial ? dialPerfect : ringPerfectDistance) }
     var lifetime: Double { [1.40, 1.15, 1.02, 0.94, 0.86][tier] - fish.fraction * 0.05 + 0.085 * bubbleAssist }
     var bubbleAssist: Double { pole == .foam ? 4 : pole.assist }
     var bubbleRadius: Double { [31.0, 25, 22.5, 20, 18][tier] - fish.fraction + pole.assist * 2 }
@@ -639,7 +645,17 @@ struct Fight {
         if mode.timing {
             let offset = displayedOffset ?? ringOffset
             lastOffset = offset
-            let error = max(0, abs(offset) - perfectDistance)
+            if mode == .dial {
+                let distance = abs(offset)
+                let grade: String
+                if distance <= dialPerfect { (grade,lastPoints) = ("Perfect",100) }
+                else if distance <= dialGreat { (grade,lastPoints) = ("Great",85) }
+                else if distance <= dialWindow { (grade,lastPoints) = ("Okay",55) }
+                else { (grade,lastPoints) = ("Miss",0) }
+                score(lastPoints > 0, "\(grade)  +\(lastPoints)")
+                return
+            }
+            let error = max(0, abs(offset) - ringPerfectDistance)
             lastPoints = max(0, 100 - Int(ceil(6 * error)))
             let timing = lastPoints == 100 ? "Perfect" : (offset > 0 ? "Early" : "Late")
             score(lastPoints > 0, "\(timing)  +\(lastPoints)")

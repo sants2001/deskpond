@@ -185,7 +185,46 @@ struct Check {
         print("1.12 save upgrade, record equality, backups, damaged data and update versions passed.")
     }
 
+    static func dialChecks() {
+        for grade in Grade.allCases {
+            let index = grade.rawValue * Species.perGrade
+            let fish = Catch(tide:.morning, index:index, mm:Species.catalog[0][index].length.upperBound * 10)
+            for rod in [0,1,2,6] {
+                var round = Fight(fish:fish, rod:rod, mode:.dial)
+                for _ in 0..<Fight.attempts {
+                    let beat = round.beat, window = round.dialWindow, line = round.dialPerfect
+                    precondition(line < round.dialGreat && round.dialGreat < window)
+                    precondition(2 * line / round.ringSpeed >= 1.0/60)
+                    for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
+                        (round.dialGreat,85,"Great"),(round.dialGreat+0.001,55,"Okay"),
+                        (window,55,"Okay"),(window+0.001,0,"Miss")] {
+                        for sign in [-1.0,1.0] {
+                            var tap = round
+                            tap.tap(at:.zero,displayedOffset:sign*error)
+                            precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
+                            precondition(tap.dialWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
+                            tap.tap(at:.zero,displayedOffset:0)
+                            precondition(tap.points == round.points + points)
+                            tap.tick(0.6,held:false)
+                            if points == 0 {
+                                precondition(tap.misses == 1 && tap.beat == beat && tap.dialWindow == window)
+                            } else if !tap.finished {
+                                precondition(tap.beat < beat && tap.dialWindow < window && tap.dialPerfect < line)
+                            }
+                        }
+                    }
+                    round.elapsed = beat
+                    round.tap(at:.zero)
+                    round.tick(0.6,held:false)
+                }
+                precondition(round.finished && round.points == 500)
+            }
+        }
+        print("Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers.")
+    }
+
     static func main() throws {
+        dialChecks()
         try updateChecks()
         try shopChecks()
         var counts = [Int](repeating: 0, count: 5)
@@ -253,7 +292,7 @@ struct Check {
                         precondition(demo.points == 500)
                         for i in 0..<Fight.attempts {
                             let previous = edge.tapTarget
-                            let error = i == 0 ? 0.0 : 8.0
+                            let error = i == 0 ? 0.0 : mode == .dial ? edge.dialWindow : 8.0
                             edge.tap(at: previous, displayedOffset: error)
                             precondition(i == 0 ? edge.lastPoints == 100 : (1..<100).contains(edge.lastPoints))
                             for _ in 0..<6 { edge.tick(0.1, held: false) }
@@ -271,10 +310,12 @@ struct Check {
                             loss.tap(at: .zero, displayedOffset: 30)
                             for _ in 0..<6 { loss.tick(0.1, held: false) }
                         }
-                        for offset in [-loss.perfectDistance, -loss.band, 0, loss.band, loss.perfectDistance] {
-                            var visible = Fight(fish: big, rod: 2, mode: mode)
-                            visible.tap(at: CGPoint(x: 25, y: 154), displayedOffset: offset)
-                            precondition(visible.lastPoints == 100)
+                        if mode == .rings {
+                            for offset in [-loss.ringPerfectDistance, -loss.band, 0, loss.band, loss.ringPerfectDistance] {
+                                var visible = Fight(fish: big, rod: 2, mode: mode)
+                                visible.tap(at: CGPoint(x: 25, y: 154), displayedOffset: offset)
+                                precondition(visible.lastPoints == 100)
+                            }
                         }
                     }
                     precondition(loss.finished && !loss.won && loss.misses == Fight.attempts)
@@ -327,6 +368,19 @@ struct Check {
                     }
                     return total / 64
                 }
+                if mode == .dial {
+                    var total = 0
+                    for ms in stride(from: 0, through: 200, by: 10) {
+                        var run = game
+                        for _ in 0..<Fight.attempts {
+                            run.elapsed = run.beat + Double(ms) / 1000
+                            run.tap(at:.zero)
+                            run.tick(0.6,held:false)
+                        }
+                        total += run.points
+                    }
+                    return total / 21
+                }
                 for _ in 0..<Fight.attempts {
                     game.elapsed = mode.timing ? game.beat + 0.25 : 0.56
                     game.tap(at: game.tapTarget)
@@ -335,7 +389,6 @@ struct Check {
                 return game.points
             }
             if let previous { precondition(zip(scores, previous).allSatisfy { $0 < $1 }) }
-            precondition(scores[0] == scores[3])
             print(tier.name, "fixed-delay scores", scores)
             previous = scores
         }

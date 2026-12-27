@@ -211,22 +211,26 @@ extension Board {
 
         ctx.saveGState()
         ctx.rotate(by: game.zoneAngle)
-        let arc = CGMutablePath()
-        let a = game.zoneHalfWidth
-        arc.addArc(center: .zero, radius: 58, startAngle: -a, endAngle: a, clockwise: false)
-        arc.addArc(center: .zero, radius: 41, startAngle: a, endAngle: -a, clockwise: true)
-        arc.closeSubpath()
-        ctx.setShadow(offset: .zero, blur: locked ? 12 : 6, color: color(0xffad21).cgColor)
-        ctx.addPath(arc)
-        ctx.setFillColor(color(locked ? 0xffea75 : 0xffb624).cgColor)
-        ctx.setStrokeColor(color(0xfff3b1).cgColor)
-        ctx.setLineWidth(1.5)
-        ctx.drawPath(using: .fillStroke)
-        tile(50, -1, 9, 2, 0xffffe7)
+        func band(_ limit: Double, _ tint: Int, outer: CGFloat = 58) {
+            let a = limit * Fight.radiansPerOffset
+            ctx.beginPath()
+            ctx.addArc(center: .zero, radius: outer, startAngle: -a, endAngle: a, clockwise: false)
+            ctx.addArc(center: .zero, radius: 41, startAngle: a, endAngle: -a, clockwise: true)
+            ctx.closePath()
+            ctx.setFillColor(color(tint).cgColor)
+            ctx.fillPath()
+        }
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: locked ? 12 : 5, color: color(0xffad21).cgColor)
+        band(game.dialWindow, 0xffaa20)
+        ctx.restoreGState()
+        band(game.dialGreat, 0xffdf52)
+        band(game.dialPerfect + 0.20, 0x935018, outer: 62)
+        band(game.dialPerfect, 0xffffff, outer: 62)
         if locked {
             for i in 0..<10 {
                 let phase = (time * 2 + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
-                let theta = sin(Double(i) * 2.9) * a
+                let theta = sin(Double(i) * 2.9) * game.dialGreat * Fight.radiansPerOffset
                 let r = 58 + 11 * phase
                 ctx.setAlpha(1 - phase)
                 sparkle(Int(cos(theta)*r), Int(sin(theta)*r), 1, 0xfff8bf)
@@ -335,7 +339,7 @@ extension Board {
         caption("Score", 23, 14, 14, .white, weight: .bold)
         label("\(game.points) / \(game.threshold)", 172, 14, 14, game.points >= game.threshold ? mint : gold, .right)
         let feedback = game.elapsed < 0
-        let ready = game.mode.timing && game.aligned
+        let ready = game.mode == .rings && game.aligned
         let hint: String
         var accent = NSColor.white
         if game.mode == .chase {
@@ -353,7 +357,7 @@ extension Board {
                 accent = color(game.hit ? mint : 0xff947f)
             } else if ready {
                 hint = "Tap for 100!"
-                accent = color(game.mode == .dial ? gold : mint)
+                accent = color(mint)
             } else if !started {
                 hint = "Tap to start  ·  Pop 5 bubbles"
             } else if game.mode == .bubbles {
