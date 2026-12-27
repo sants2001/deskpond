@@ -53,32 +53,35 @@ partial class Deskpond {
         png.Frames.Add(BitmapFrame.Create(image));
         using(var stream=File.Create(name+".png")) png.Save(stream);
     }
-    static void DialChecks() {
-        foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
-            var dial=new Encounter(new Save{Rod=rod},3,tier){Size=1};
+    static void TimingChecks() {
+        foreach(int mode in new[]{0,3}) foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
+            var round=new Encounter(new Save{Rod=rod},mode,tier){Size=1};
             for(int spin=0;spin<5;spin++) {
-                double width=dial.DialWindow,beat=dial.Beat,line=dial.DialPerfect;
-                if(2*line*beat/34<1.0/60) throw new Exception("Dial too fast for 60 Hz");
-                var errors=new[]{line-.001,line+.001,dial.DialGreat-.001,dial.DialGreat+.001,width-.001,width+.001};
+                double width=round.TimingWindow,beat=round.Beat,line=round.TimingPerfect;
+                if(2*line*beat/34<1.0/60) throw new Exception("Timing too fast for 60 Hz");
+                var errors=new[]{line-.001,line+.001,round.TimingGreat-.001,round.TimingGreat+.001,width-.001,width+.001};
                 var points=new[]{100,85,85,55,55,0};
+                var labels=new[]{"Perfect","Great","Great","Okay","Okay","Miss"};
                 for(int i=0;i<errors.Length;i++) foreach(int sign in new[]{-1,1}) {
-                    var tap=dial.Snapshot();
+                    var tap=round.Snapshot();
                     tap.Age=beat*(1-sign*errors[i]/34);
                     tap.Tap(tap.Target);
                     tap.Tap(tap.Target);
-                    if(tap.Score!=dial.Score+points[i]||tap.DialWindow!=width||tap.Beat!=beat) throw new Exception("Dial tap");
+                    if(!tap.Message.StartsWith(labels[i])||tap.Score!=round.Score+points[i]||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Timing tap");
                     tap.Tick(.6);
-                    if(points[i]==0) {
-                        if(tap.Misses!=1||tap.DialWindow!=width||tap.Beat!=beat) throw new Exception("Dial miss");
-                    } else if(spin<4&&(tap.DialWindow>=width||tap.DialPerfect>=line||tap.Beat>=beat)) throw new Exception("Dial progression");
+                    if(mode==0) {
+                        if(tap.TimingWindow!=width||tap.TimingPerfect!=line||tap.Misses!=(points[i]==0?1:0)) throw new Exception("Ring progression");
+                    } else if(points[i]==0) {
+                        if(tap.Misses!=1||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Dial miss");
+                    } else if(spin<4&&(tap.TimingWindow>=width||tap.TimingPerfect>=line||tap.Beat>=beat)) throw new Exception("Dial progression");
                 }
-                dial.Age=beat;dial.Tap(dial.Target);dial.Tick(.6);
+                round.Age=beat;round.Tap(round.Target);round.Tick(.6);
             }
-            if(dial.Score!=500) throw new Exception("Dial perfect round");
+            if(round.Score!=500) throw new Exception("Timing perfect round");
         }
     }
     void Check() {
-        DialChecks();
+        TimingChecks();
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
         var mix=new Save();
         Require(mix.Gain(true)==1&&mix.Gain(false)==1&&VolumePercent(0)==0&&VolumePercent(199)==50&&VolumePercent(500)==100,"Volume defaults and slider limits");

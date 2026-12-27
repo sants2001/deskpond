@@ -29,15 +29,17 @@ partial class Deskpond {
         frame=r.Snapshot();
         if(r.Practice) v.Text("PRACTICE",17,40,10,Mint);
         var p=r.Target;
-        bool good=r.Mode==0&&Abs(r.Offset)<=r.RingPerfect;
+        bool perfect=r.Mode==0&&Abs(r.Offset)<=r.TimingPerfect;
         string hint;
         switch(r.Mode) {
         case 0:
             v.Dot(p.X,p.Y,32,0x135667);
             v.Fish(r.Id,p.X,p.Y,50);
-            v.Dot(p.X,p.Y,32,Mint,2*(r.RingPerfect-1.5));
-            v.Dot(p.X,p.Y,32+r.Offset,good?Gold:White,3);
-            hint=good?"Tap for 100!":"Tap when the rings meet";
+            v.Dot(p.X,p.Y,32,0x148961,2*r.TimingWindow);
+            v.Dot(p.X,p.Y,32,Mint,2*r.TimingGreat);
+            v.Dot(p.X,p.Y,32,White,2*r.TimingPerfect);
+            v.Dot(p.X,p.Y,32+r.Offset,perfect?White:r.Pause>0&&Abs(r.Offset)>r.TimingWindow?0xff947f:Gold,perfect?3:2);
+            hint=perfect?"Tap for 100!":"Match gold to the white line";
             break;
         case 1:
             v.Line(r.Lure.X-18,0,r.Lure.X,r.Lure.Y,White);
@@ -90,10 +92,10 @@ partial class Deskpond {
             }
             d.DrawGeometry(B(tint),null,zone);
         }
-        Band(r.DialWindow,0xffaa20);
-        Band(r.DialGreat,0xffdf52);
-        Band(r.DialPerfect+.20,0x935018,62);
-        Band(r.DialPerfect,0xffffff,62);
+        Band(r.TimingWindow,0xffaa20);
+        Band(r.TimingGreat,0xffdf52);
+        Band(r.TimingPerfect+.20,0x935018,62);
+        Band(r.TimingPerfect,0xffffff,62);
         d.Pop();
         d.PushTransform(new RotateTransform(r.Angle*180/PI));
         for(int i=0;i<10;i++) {

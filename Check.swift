@@ -191,46 +191,50 @@ struct Check {
         print("1.12 save upgrade, record equality, backups, damaged data and update versions passed.")
     }
 
-    static func dialChecks() {
-        for grade in Grade.allCases {
-            let index = grade.rawValue * Species.perGrade
-            let fish = Catch(tide:.morning, index:index, mm:Species.catalog[0][index].length.upperBound * 10)
-            for rod in [0,1,2,6] {
-                var round = Fight(fish:fish, rod:rod, mode:.dial)
-                for _ in 0..<Fight.attempts {
-                    let beat = round.beat, window = round.dialWindow, line = round.dialPerfect
-                    precondition(line < round.dialGreat && round.dialGreat < window)
-                    precondition(2 * line / round.ringSpeed >= 1.0/60)
-                    for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
-                        (round.dialGreat,85,"Great"),(round.dialGreat+0.001,55,"Okay"),
-                        (window,55,"Okay"),(window+0.001,0,"Miss")] {
-                        for sign in [-1.0,1.0] {
-                            var tap = round
-                            tap.tap(at:.zero,displayedOffset:sign*error)
-                            precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
-                            precondition(tap.dialWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
-                            tap.tap(at:.zero,displayedOffset:0)
-                            precondition(tap.points == round.points + points)
-                            tap.tick(0.6,held:false)
-                            if points == 0 {
-                                precondition(tap.misses == 1 && tap.beat == beat && tap.dialWindow == window)
-                            } else if !tap.finished {
-                                precondition(tap.beat < beat && tap.dialWindow < window && tap.dialPerfect < line)
+    static func timingChecks() {
+        for mode in [ReelGame.rings, .dial] {
+            for grade in Grade.allCases {
+                let index = grade.rawValue * Species.perGrade
+                let fish = Catch(tide:.morning, index:index, mm:Species.catalog[0][index].length.upperBound * 10)
+                for rod in [0,1,2,6] {
+                    var round = Fight(fish:fish, rod:rod, mode:mode)
+                    for _ in 0..<Fight.attempts {
+                        let beat = round.beat, window = round.timingWindow, line = round.timingPerfect
+                        precondition(line < round.timingGreat && round.timingGreat < window)
+                        precondition(2 * line / round.ringSpeed >= 1.0/60)
+                        for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
+                            (round.timingGreat,85,"Great"),(round.timingGreat+0.001,55,"Okay"),
+                            (window,55,"Okay"),(window+0.001,0,"Miss")] {
+                            for sign in [-1.0,1.0] {
+                                var tap = round
+                                tap.tap(at:.zero,displayedOffset:sign*error)
+                                precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
+                                precondition(tap.timingWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
+                                tap.tap(at:.zero,displayedOffset:0)
+                                precondition(tap.points == round.points + points)
+                                tap.tick(0.6,held:false)
+                                if mode == .rings {
+                                    precondition(tap.timingWindow == window && tap.timingPerfect == line && tap.misses == (points == 0 ? 1 : 0))
+                                } else if points == 0 {
+                                    precondition(tap.misses == 1 && tap.beat == beat && tap.timingWindow == window)
+                                } else if !tap.finished {
+                                    precondition(tap.beat < beat && tap.timingWindow < window && tap.timingPerfect < line)
+                                }
                             }
                         }
+                        round.elapsed = beat
+                        round.tap(at:.zero)
+                        round.tick(0.6,held:false)
                     }
-                    round.elapsed = beat
-                    round.tap(at:.zero)
-                    round.tick(0.6,held:false)
+                    precondition(round.finished && round.points == 500)
                 }
-                precondition(round.finished && round.points == 500)
             }
         }
-        print("Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers.")
+        print("Rings and Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers.")
     }
 
     static func main() throws {
-        dialChecks()
+        timingChecks()
         try updateChecks()
         try shopChecks()
         var counts = [Int](repeating: 0, count: 5)
@@ -298,7 +302,7 @@ struct Check {
                         precondition(demo.points == 500)
                         for i in 0..<Fight.attempts {
                             let previous = edge.tapTarget
-                            let error = i == 0 ? 0.0 : mode == .dial ? edge.dialWindow : 8.0
+                            let error = i == 0 ? 0.0 : edge.timingWindow
                             edge.tap(at: previous, displayedOffset: error)
                             precondition(i == 0 ? edge.lastPoints == 100 : (1..<100).contains(edge.lastPoints))
                             for _ in 0..<6 { edge.tick(0.1, held: false) }
@@ -316,16 +320,9 @@ struct Check {
                             loss.tap(at: .zero, displayedOffset: 30)
                             for _ in 0..<6 { loss.tick(0.1, held: false) }
                         }
-                        if mode == .rings {
-                            for offset in [-loss.ringPerfectDistance, -loss.band, 0, loss.band, loss.ringPerfectDistance] {
-                                var visible = Fight(fish: big, rod: 2, mode: mode)
-                                visible.tap(at: CGPoint(x: 25, y: 154), displayedOffset: offset)
-                                precondition(visible.lastPoints == 100)
-                            }
-                        }
                     }
                     precondition(loss.finished && !loss.won && loss.misses == Fight.attempts)
-                    precondition(loss.band > demo.band && loss.lifetime > demo.lifetime)
+                    precondition(loss.timingWindow > demo.timingWindow && loss.lifetime > demo.lifetime)
                 }
                 var missed = Fight(fish: small, rod: 2)
                 missed.moveLure(to: missed.target)
@@ -374,7 +371,7 @@ struct Check {
                     }
                     return total / 64
                 }
-                if mode == .dial {
+                if mode.timing {
                     var total = 0
                     for ms in stride(from: 0, through: 200, by: 10) {
                         var run = game
@@ -388,14 +385,14 @@ struct Check {
                     return total / 21
                 }
                 for _ in 0..<Fight.attempts {
-                    game.elapsed = mode.timing ? game.beat + 0.25 : 0.56
+                    game.elapsed = 0.56
                     game.tap(at: game.tapTarget)
                     game.tick(0.6, held: false)
                 }
                 return game.points
             }
             if let previous { precondition(zip(scores, previous).allSatisfy { $0 < $1 }) }
-            print(tier.name, "fixed-delay scores", scores)
+            print(tier.name, "timing simulation scores", scores)
             previous = scores
         }
         var samplePlayer = Save()
@@ -614,6 +611,13 @@ struct Check {
         try snapshot("timing")
         board.fight!.elapsed = board.fight!.beat
         try snapshot("aligned")
+        let rings = board.fight!
+        for (name, offset) in [("perfect",0.0),("great",1.8),("okay",3.8),("miss",8.0)] {
+            board.fight = rings
+            board.fight!.tap(at: .zero, displayedOffset: offset)
+            try snapshot("rings-" + name)
+        }
+        board.fight = rings
         board.fight!.mode = .bubbles
         board.fight!.elapsed = 0.7
         board.fight!.bubbleX = 274

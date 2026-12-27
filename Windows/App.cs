@@ -190,7 +190,7 @@ partial class Deskpond {
     void Tap(Point p) {
         if(ended||r.Pause>0) return;
         bool showing=frame!=null&&frame.Attempt==r.Attempt&&frame.Pause==0&&frame.Started==r.Started;
-        if(r.Mode==3&&!showing) return;
+        if((r.Mode==0||r.Mode==3)&&!showing) return;
         if(r.Mode!=1&&showing) r.Age=frame.Age;
         r.Tap(p);game.InvalidateVisual();
         if(r.Pause>0) Sound(r.Message.StartsWith("Miss")?"miss":r.Mode==2?"pop":"hook");

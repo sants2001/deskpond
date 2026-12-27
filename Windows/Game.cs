@@ -160,9 +160,9 @@ class Encounter {
     int Assist=>Rod==1?1:Rod==2?2:0;
     int Foam=>Rod==8?4:Assist;
     int dialHits;
-    public double DialWindow=>RingPerfect*(1-.10*dialHits);
-    public double DialGreat=>DialWindow*.52;
-    public double DialPerfect=>.70+.06*Assist-.025*dialHits;
+    public double TimingWindow=>(4.9+.6*Assist)*(1-.10*dialHits);
+    public double TimingGreat=>TimingWindow*.52;
+    public double TimingPerfect=>.70+.06*Assist-.025*dialHits;
     public const double RadiansPerOffset=PI/34;
     public double Beat {
         get {
@@ -173,7 +173,6 @@ class Encounter {
         }
     }
     public double Offset=>(1-Age/Beat)*34;
-    public double RingPerfect=>4.9+.6*Assist;
     public double Zone=>Phase+Attempt*2.4;
     public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*RadiansPerOffset;
     public double Radius=>Mode==1?new[]{44,35,32,30,28}[Tier]-1.5*Size+(Rod==7?14:4*Assist):new[]{31,25,22.5,20,18}[Tier]-Size+2*Assist;
@@ -205,13 +204,13 @@ class Encounter {
         if(Mode==2) {
             if(!Started) { Started=true; return; }
             Award((Target-p).Length<=Radius+5.5?PopValue:0,"Pop");
-        } else if(Mode==3) {
+        } else {
             double distance=Abs(Offset);
-            if(distance<=DialPerfect) Award(100,"Perfect");
-            else if(distance<=DialGreat) Award(85,"Great");
-            else if(distance<=DialWindow) Award(55,"Okay");
+            if(distance<=TimingPerfect) Award(100,"Perfect");
+            else if(distance<=TimingGreat) Award(85,"Great");
+            else if(distance<=TimingWindow) Award(55,"Okay");
             else Award(0,"Miss");
-        } else Award(Max(0,100-(int)Ceiling(6*Max(0,Abs(Offset)-RingPerfect))),Offset>0?"Early":"Late");
+        }
     }
     public bool Tick(double dt) {
         if(Mode==1) {
