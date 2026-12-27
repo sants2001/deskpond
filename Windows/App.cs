@@ -27,6 +27,7 @@ partial class Deskpond {
     int FloatColor=>new[]{0xff5949,Mint,Gold}[s.Float-3];
     [STAThread]
     static int Main(string[] args) {
+        if(args.Length==2&&args[0]=="--finish-update"&&int.TryParse(args[1],out var pid)&&!Packaged()) return FinishUpdate(pid);
         bool test=args.Contains("--test");
         using(var single=new Mutex(true,"Local\\Deskpond"+(test?".Test":""),out bool first)) {
             if(!first) return 0;
@@ -68,7 +69,7 @@ partial class Deskpond {
         Menu();
         clock.Tick+=(a,b)=>Tick();
         Schedule(); Open();
-        if(!test) {clock.Start();StartUpdates();}
+        if(!test) {if(!storeBuild) CleanUpdate();clock.Start();StartUpdates();}
     }
     void Exit() {
         clock.Stop();updateClock.Stop();client.Dispose();tray.Visible=false;tray.Dispose();
@@ -100,7 +101,7 @@ partial class Deskpond {
         Add(s.Paused?"Resume ripples":"Pause ripples",Pause);
         if(!storeBuild) {
             m.Add(new Forms.ToolStripSeparator());
-            if(available!=null) Add("Download Deskpond "+available+"…",Download);
+            if(available!=null) Add("Update to Deskpond "+available+"…",InstallUpdate);
             else Add("Check for Updates…",()=>CheckUpdates(true));
             m.Add(new Forms.ToolStripMenuItem("Check Automatically",null,(a,b)=>ToggleChecks()){Checked=!settings.Disabled});
         }

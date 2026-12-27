@@ -125,8 +125,8 @@ final class Board: NSView {
             if let version = updateVersion {
                 bevel(19, 89, 394, 108, ink)
                 label("Deskpond \(version) is available", 216, 100, 15, gold, .center)
-                label("Download the ZIP, then replace the app.", 216, 122, 13, light, .center)
-                button("Download update", 32, 148, 181, 34, .getUpdate, mint)
+                label("Your catches and gear stay on this Mac.", 216, 122, 13, light, .center)
+                button("Update & Restart", 32, 148, 181, 34, .getUpdate, mint)
                 button("Remind me later", 221, 148, 178, 34, .postponeUpdate)
             }
         case .fight, .escaped, .landed: break
