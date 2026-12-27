@@ -67,13 +67,14 @@ partial class Deskpond {
                     tap.Age=beat*(1-sign*errors[i]/34);
                     tap.Tap(tap.Target);
                     tap.Tap(tap.Target);
-                    if(!tap.Message.StartsWith(labels[i])||tap.Score!=round.Score+points[i]||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Timing tap");
+                    if(!tap.Message.StartsWith(labels[i])||tap.Score!=round.Score+points[i]||tap.RingRadius!=round.RingRadius||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Timing tap");
                     tap.Tick(.6);
-                    if(mode==0) {
-                        if(tap.TimingWindow!=width||tap.TimingPerfect!=line||tap.Misses!=(points[i]==0?1:0)) throw new Exception("Ring progression");
-                    } else if(points[i]==0) {
-                        if(tap.Misses!=1||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Dial miss");
-                    } else if(spin<4&&(tap.TimingWindow>=width||tap.TimingPerfect>=line||tap.Beat>=beat)) throw new Exception("Dial progression");
+                    if(points[i]==0) {
+                        if(tap.Misses!=1||tap.RingRadius!=round.RingRadius||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Timing miss");
+                    } else if(spin<4) {
+                        if(tap.TimingWindow>=width||tap.TimingPerfect>=line||tap.Beat>=beat) throw new Exception("Timing progression");
+                        if(mode==0&&tap.RingRadius>=round.RingRadius) throw new Exception("Ring radius");
+                    }
                 }
                 round.Age=beat;round.Tap(round.Target);round.Tick(.6);
             }

@@ -33,12 +33,12 @@ partial class Deskpond {
         string hint;
         switch(r.Mode) {
         case 0:
-            v.Dot(p.X,p.Y,32,0x135667);
-            v.Fish(r.Id,p.X,p.Y,50);
-            v.Dot(p.X,p.Y,32,0x148961,2*r.TimingWindow);
-            v.Dot(p.X,p.Y,32,Mint,2*r.TimingGreat);
-            v.Dot(p.X,p.Y,32,White,2*r.TimingPerfect);
-            v.Dot(p.X,p.Y,32+r.Offset,perfect?White:r.Pause>0&&Abs(r.Offset)>r.TimingWindow?0xff947f:Gold,perfect?3:2);
+            v.Dot(p.X,p.Y,r.RingRadius,0x135667);
+            v.Fish(r.Id,p.X,p.Y,50*r.RingRadius/32);
+            v.Dot(p.X,p.Y,r.RingRadius,0x148961,2*r.TimingWindow);
+            v.Dot(p.X,p.Y,r.RingRadius,Mint,2*r.TimingGreat);
+            v.Dot(p.X,p.Y,r.RingRadius,White,2*r.TimingPerfect);
+            v.Dot(p.X,p.Y,r.RingRadius+r.Offset,perfect?White:r.Pause>0&&Abs(r.Offset)>r.TimingWindow?0xff947f:Gold,perfect?3:2);
             hint=perfect?"Tap for 100!":"Match gold to the white line";
             break;
         case 1:

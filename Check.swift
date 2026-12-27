@@ -209,16 +209,15 @@ struct Check {
                                 var tap = round
                                 tap.tap(at:.zero,displayedOffset:sign*error)
                                 precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
-                                precondition(tap.timingWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
+                                precondition(tap.ringRadius == round.ringRadius && tap.timingWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
                                 tap.tap(at:.zero,displayedOffset:0)
                                 precondition(tap.points == round.points + points)
                                 tap.tick(0.6,held:false)
-                                if mode == .rings {
-                                    precondition(tap.timingWindow == window && tap.timingPerfect == line && tap.misses == (points == 0 ? 1 : 0))
-                                } else if points == 0 {
-                                    precondition(tap.misses == 1 && tap.beat == beat && tap.timingWindow == window)
+                                if points == 0 {
+                                    precondition(tap.misses == 1 && tap.ringRadius == round.ringRadius && tap.beat == beat && tap.timingWindow == window)
                                 } else if !tap.finished {
                                     precondition(tap.beat < beat && tap.timingWindow < window && tap.timingPerfect < line)
+                                    if mode == .rings { precondition(tap.ringRadius < round.ringRadius && tap.ringSpeed > round.ringSpeed) }
                                 }
                             }
                         }
@@ -616,6 +615,13 @@ struct Check {
             board.fight = rings
             board.fight!.tap(at: .zero, displayedOffset: offset)
             try snapshot("rings-" + name)
+        }
+        board.fight = rings
+        for hit in 1...4 {
+            board.fight!.tap(at: .zero, displayedOffset: 0)
+            board.fight!.tick(0.6, held: false)
+            board.fight!.elapsed = board.fight!.beat * 0.5
+            try snapshot("rings-hit-\(hit)")
         }
         board.fight = rings
         board.fight!.mode = .bubbles

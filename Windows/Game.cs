@@ -159,19 +159,19 @@ class Encounter {
     }
     int Assist=>Rod==1?1:Rod==2?2:0;
     int Foam=>Rod==8?4:Assist;
-    int dialHits;
-    public double TimingWindow=>(4.9+.6*Assist)*(1-.10*dialHits);
+    int timingHits;
+    public double TimingWindow=>(4.9+.6*Assist)*(1-.10*timingHits);
     public double TimingGreat=>TimingWindow*.52;
-    public double TimingPerfect=>.70+.06*Assist-.025*dialHits;
+    public double TimingPerfect=>.70+.06*Assist-.025*timingHits;
     public const double RadiansPerOffset=PI/34;
     public double Beat {
         get {
             double duration=new[]{1.35,1.04,.94,.85,.78}[Tier]-Size*.055;
-            if(Mode==3) duration/=1+.08*dialHits;
-            else if(Tier>0) duration+=new[]{0,-.12,.08,-.06,.01}[Attempt%5];
+            duration/=1+.08*timingHits;
             return duration*(Rod==6?1.25:1);
         }
     }
+    public double RingRadius=>32-2.5*timingHits;
     public double Offset=>(1-Age/Beat)*34;
     public double Zone=>Phase+Attempt*2.4;
     public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*RadiansPerOffset;
@@ -223,7 +223,7 @@ class Encounter {
             Pause=Max(0,Pause-dt);
             if(Pause==0) {
                 Attempt++; Age=0;
-                if(Mode==3) dialHits=Attempt-Misses;
+                if(Mode==0||Mode==3) timingHits=Attempt-Misses;
                 if(Mode==2) {
                     double prev=bubbleX;
                     do { bubbleX=Rng.Next(54,355); } while(Abs(prev-bubbleX)<94);
@@ -233,7 +233,7 @@ class Encounter {
         }
         if(Started) Age+=dt;
         if(Mode==2&&Age>Life) Award(0,"Burst");
-        if(Mode==0&&Offset< -23) Age=0;
+        if(Mode==0&&RingRadius+Offset<9) Age=0;
         if(Mode==3) Age%=2*Beat;
         return false;
     }

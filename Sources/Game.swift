@@ -616,21 +616,20 @@ struct Fight {
     var zoneAngle: Double { phase + Double(timingRound) * 2.4 }
     var direction: Double { tier >= 2 && timingRound % 2 == 1 ? -1 : 1 }
     // Keep the scored target still until the next spin starts.
-    private var dialHits: Double { mode == .dial ? Double(hits - (elapsed < 0 && hit ? 1 : 0)) : 0 }
-    var timingWindow: Double { (4.9 + pole.assist * 0.6) * (1 - 0.10 * dialHits) }
+    private var timingHits: Double { mode.timing ? Double(hits - (elapsed < 0 && hit ? 1 : 0)) : 0 }
+    var timingWindow: Double { (4.9 + pole.assist * 0.6) * (1 - 0.10 * timingHits) }
     var timingGreat: Double { timingWindow * 0.52 }
-    var timingPerfect: Double { 0.70 + pole.assist * 0.06 - 0.025 * dialHits }
+    var timingPerfect: Double { 0.70 + pole.assist * 0.06 - 0.025 * timingHits }
     static let radiansPerOffset = Double.pi / 34
     var needleAngle: Double { zoneAngle - direction * (lastOffset ?? ringOffset) * Self.radiansPerOffset }
     var feedbackTime: Double { mode == .bubbles ? 0.34 : 0.55 }
     var beat: Double {
-        let cadence = [0.0, -0.12, 0.08, -0.06, 0.01][timingRound % Self.attempts]
         let duration = [1.35, 1.04, 0.94, 0.85, 0.78][tier] - fish.fraction * 0.055
-        let base = mode == .dial ? duration / (1 + 0.08 * dialHits) : duration + (tier == 0 ? 0 : cadence)
+        let base = duration / (1 + 0.08 * timingHits)
         return pole == .tempo ? base * 1.25 : base
     }
-    var ringRadius: Double { 32 }
-    var ringSpeed: Double { (66 - ringRadius) / beat }
+    var ringRadius: Double { 32 - 2.5 * timingHits }
+    var ringSpeed: Double { 34 / beat }
     var ringOffset: Double { (beat - elapsed) * ringSpeed }
     var aligned: Bool { abs(ringOffset) <= timingPerfect }
     var lifetime: Double { [1.40, 1.15, 1.02, 0.94, 0.86][tier] - fish.fraction * 0.05 + 0.085 * bubbleAssist }
@@ -712,7 +711,7 @@ struct Fight {
             }
         }
         if mode == .rings {
-            if ringOffset < -23 { elapsed = 0 }
+            if ringRadius + ringOffset < 9 { elapsed = 0 }
         } else if mode == .dial {
             elapsed = elapsed.truncatingRemainder(dividingBy: 2 * beat)
         } else if elapsed > lifetime {
