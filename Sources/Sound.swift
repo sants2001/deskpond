@@ -11,13 +11,24 @@ final class Sound {
         return player
     }
 
-    private let background = player("Lake", "m4a", 0.21)
+    static func theme(for board: Board, visible: Bool) -> String? {
+        guard visible && board.save.muteMusic != true else { return nil }
+        guard board.page == .fight, let mode = board.fight?.mode else { return "Lake" }
+        switch mode {
+        case .rings: return "Rings"
+        case .chase: return "Chase"
+        case .bubbles: return "Bubbles"
+        case .dial: return "Dial"
+        }
+    }
+
+    private var themes: [String: AVAudioPlayer] = [:]
+    private var background: AVAudioPlayer?
     private let effects = Dictionary(uniqueKeysWithValues: Cue.allCases.map {
         ($0, player($0.rawValue, "wav", $0 == .reel ? 0.18 : 0.45))
     })
 
     init() {
-        background?.numberOfLoops = -1
         (effects[.reel] ?? nil)?.numberOfLoops = -1
     }
 
@@ -38,11 +49,22 @@ final class Sound {
         sound.play()
     }
 
-    func update(visible: Bool, save: Save) {
-        if visible && save.muteMusic != true {
-            if background?.isPlaying == false { background?.play() }
-        } else {
+    func update(visible: Bool, board: Board) {
+        let save = board.save
+        let name = Self.theme(for: board, visible: visible)
+        if let name, themes[name] == nil {
+            themes[name] = Self.player(name, "m4a", 0)
+            themes[name]?.numberOfLoops = -1
+        }
+        let next = name.flatMap { themes[$0] }
+        if next !== background {
             background?.pause()
+            background = next
+            next?.volume = 0
+        }
+        if let next, !next.isPlaying {
+            next.play()
+            next.setVolume(0.21, fadeDuration: 0.12)
         }
         if !visible || save.muteEffects == true {
             for effect in effects.values { effect?.stop() }

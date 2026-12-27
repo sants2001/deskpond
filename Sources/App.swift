@@ -544,7 +544,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func updateFrames() {
         let showingGame = lakeWindow.isVisible || tankWindow.isVisible
-        sound.update(visible: !sleeping && lakeWindow.isVisible, save: board.save)
+        sound.update(visible: !sleeping && lakeWindow.isVisible, board: board)
         board.blur?.isHidden = !board.playing
         board.blur?.layer?.cornerRadius = board.page == .fight ? 18 : 22
         animation?.invalidate()

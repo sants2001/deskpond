@@ -81,6 +81,8 @@ partial class Deskpond {
         DialChecks();
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
         Require(!s.NoMusic&&File.Exists(Asset("Lake.m4a")),"Default game music");
+        Require(GameThemes.SequenceEqual(new[]{"Rings","Chase","Bubbles","Dial"})&&
+            GameThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Four minigame themes");
         Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");
         Require(Enumerable.Range(0,105).All(i=>Sprite(i).PixelWidth==204)&&Catalog.Fish.Length==105,"105 species");
         Require(Enumerable.Range(0,1000).GroupBy(Encounter.Rarity).Select(g=>g.Count()).SequenceEqual(new[]{520,280,140,50,10}),"Rarity distribution");
@@ -92,14 +94,21 @@ partial class Deskpond {
             try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
         }
         CheckInstaller();
-        available="1.13.3";
+        available="1.13.4";
         Capture(home,"Update");
         available=null;
         Capture(home,"Lake");Surface();Capture(spot,"Ripple");
         Require(spot.IsVisible&&!home.IsVisible,"Desktop ripple");
+        Require(Theme()==null,"Silent ripple");
         for(int m=0;m<4;m++) for(int g=0;g<5;g++) {
             Start(m,g);r.Phase=0;r.Age=m==1?0:r.Beat*.72;
-            if(g==0) Capture(game,"Play"+m);
+            if(g==0) {
+                Require(Theme()==GameThemes[m],"Music for "+Encounter.Games[m]);
+                s.NoMusic=true;
+                Require(Theme()==null,"Muted "+Encounter.Games[m]);
+                s.NoMusic=false;
+                Capture(game,"Play"+m);
+            }
             if(m==1) {
                 for(int i=0;i<101;i++){r.Tap(r.Target);if(r.Tick(.05)) break;}
             } else {
@@ -116,6 +125,7 @@ partial class Deskpond {
         Start(0);r.Age=r.Beat;r.Attempt=4;r.Score=400;
         Capture(game,"Rings");Tap(r.Target);r.Pause=.001;now=-1;Tick();
         Require(ended&&s.Coins>0&&s.Book.Count==1,"Packaged catch, payout and journal");
+        Require(Theme()=="Lake","Results music");
         Capture(game,"Catch");
         s.Coins=50000;
         for(int i=0;i<23;i++) if(!s.Equip(i)) throw new Exception("Shop "+i);

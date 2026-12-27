@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 func render(_ name: String, width: Int, height: Int, draw: () -> Void) throws {
     let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
@@ -505,7 +506,7 @@ struct Check {
         let board = Board(frame: NSRect(x: 0, y: 0, width: 432, height: 508))
         board.save = Save()
         board.tide = .night
-        board.updateVersion = "1.13.3"
+        board.updateVersion = "1.13.4"
         try render("update", width: 432, height: 508) { board.draw(board.bounds) }
         board.updateVersion = nil
         board.fight = Fight(fish: Catch(tide: .night, index: 29, mm: 10107), rod: 0)
@@ -538,6 +539,24 @@ struct Check {
                 pixels(0, 0, 2) { board.draw(board.bounds) }
             }
         }
+        for (mode,theme) in [(ReelGame.rings,"Rings"),(.chase,"Chase"),(.bubbles,"Bubbles"),(.dial,"Dial")] {
+            board.fight!.mode = mode
+            precondition(Sound.theme(for:board, visible:true) == theme)
+            precondition(Sound.theme(for:board, visible:false) == nil)
+            board.save.muteMusic = true
+            precondition(Sound.theme(for:board, visible:true) == nil)
+            board.save.muteMusic = false
+            let url = Bundle.main.url(forResource:theme,withExtension:"m4a")!
+            let track = try AVAudioPlayer(contentsOf:url)
+            precondition(track.duration > 14 && track.numberOfChannels == 2)
+        }
+        for page in [Page.landed, .escaped, .lake, .settings] {
+            board.page = page
+            precondition(Sound.theme(for:board, visible:true) == "Lake")
+        }
+        board.page = .fight
+        board.fight!.mode = .chase
+        print("All four stereo themes decoded and results returned to Lake.")
         try snapshot("ready")
         board.held = true
         board.started = true
