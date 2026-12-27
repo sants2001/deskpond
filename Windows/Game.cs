@@ -27,7 +27,7 @@ public class Placement {
 }
 public class Save {
     public int Coins, Rod, Float=3, Scene=19, Pace=1, Rank=1, Progress, Modes;
-    public bool Quiet, Paused, NoGlass, NoMusic, NoSound;
+    public bool Quiet, Paused, NoGlass, NoMusic, NoSound, AquariumMusic;
     public int MusicVolume=60, EffectsVolume=60;
     public int Level(bool music)=>Max(0,Min(100,music?MusicVolume:EffectsVolume));
     public bool Silent(bool music)=>Level(music)==0||(music?NoMusic:NoSound);

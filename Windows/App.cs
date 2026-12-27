@@ -52,6 +52,7 @@ partial class Deskpond {
         home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
         home.Dismiss=Close; game.Dismiss=Close; spot.Dismiss=Close;
         tank.Dismiss=()=>Interact(false);
+        tank.IsVisibleChanged+=(sender,e)=>Audio();
         home.Move=DragVolume;
         home.LostMouseCapture+=(sender,e)=>FinishVolume();
         game.Down=Tap;
@@ -94,6 +95,8 @@ partial class Deskpond {
         m.Add(practice);
         Add("Choose Fish",()=>Open(1));
         Add(tank.IsVisible?"Hide Aquarium":"Show Aquarium",ToggleTank);
+        var musicTitle=s.Silent(true)?"Aquarium Music (muted)":"Aquarium Music";
+        m.Add(new Forms.ToolStripMenuItem(musicTitle,null,(a,b)=>ToggleAquariumMusic()){Checked=s.AquariumMusic});
         if(tank.IsVisible) {
             Add(interactive?"Click Through Aquarium":"Interact with Aquarium",()=>Interact(!interactive));
             var size=new Forms.ToolStripMenuItem("Aquarium Size");
@@ -115,8 +118,14 @@ partial class Deskpond {
         if(s.Silent(false)||testing) return;
         fx.Open(new Uri(Asset(name+".wav")));fx.Play();
     }
+    void ToggleAquariumMusic() {
+        s.AquariumMusic=!s.AquariumMusic;
+        s.Write();
+        Audio();
+    }
     string Theme() {
-        if(s.Silent(true)||(!home.IsVisible&&!game.IsVisible)) return null;
+        if(s.Silent(true)) return null;
+        if(!home.IsVisible&&!game.IsVisible) return tank.IsVisible&&s.AquariumMusic?"Lake":null;
         if(game.IsVisible&&!ended) return GameThemes[r.Mode];
         return "Lake";
     }

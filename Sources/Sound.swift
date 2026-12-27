@@ -11,8 +11,9 @@ final class Sound {
         return player
     }
 
-    static func theme(for board: Board, visible: Bool) -> String? {
-        guard visible && !board.save.silent(.music) else { return nil }
+    static func theme(for board: Board, visible: Bool, aquariumVisible: Bool = false) -> String? {
+        guard !board.save.silent(.music) else { return nil }
+        if !visible { return aquariumVisible && board.save.aquariumMusic == true ? "Lake" : nil }
         guard board.page == .fight, let mode = board.fight?.mode else { return "Lake" }
         switch mode {
         case .rings: return "Rings"
@@ -50,9 +51,9 @@ final class Sound {
         sound.play()
     }
 
-    func update(visible: Bool, board: Board) {
+    func update(visible: Bool, aquariumVisible: Bool, board: Board) {
         let save = board.save
-        let name = Self.theme(for: board, visible: visible)
+        let name = Self.theme(for: board, visible: visible, aquariumVisible: aquariumVisible)
         if let name, themes[name] == nil {
             themes[name] = Self.player(name, "m4a")
             themes[name]?.numberOfLoops = -1

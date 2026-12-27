@@ -397,6 +397,7 @@ struct Save: Codable {
         return result
     }
 
+    var aquariumMusic: Bool?
     var muteMusic: Bool?
     var muteEffects: Bool?
     var musicVolume: Int?

@@ -154,6 +154,10 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         add(tankWindow.isVisible ? "Hide Aquarium" : "Show Aquarium", #selector(toggleTank))
+        let musicTitle = board.save.silent(.music) ? "Aquarium Music (muted)" : "Aquarium Music"
+        let music = menu.addItem(withTitle: musicTitle, action: #selector(toggleAquariumMusic), keyEquivalent: "")
+        music.target = self
+        music.state = board.save.aquariumMusic == true ? .on : .off
         if board.page != .fight {
             add("Choose Fish…", #selector(chooseFish))
             add(tank.editing ? "Finish Arranging" : "Arrange Decorations…", #selector(arrangeDecor))
@@ -353,6 +357,12 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         handle(.page(.lineup))
     }
 
+    @objc func toggleAquariumMusic() {
+        board.save.aquariumMusic = board.save.aquariumMusic != true
+        board.save.persist()
+        updateAudio()
+    }
+
     @objc func toggleGlass() {
         tank.glassVisible.toggle()
         UserDefaults.standard.set(!tank.glassVisible, forKey: "hide-aquarium-glass")
@@ -498,7 +508,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             board.historyPage += delta
         case .volume(let channel, let percent, let finished):
             board.save.setVolume(channel, percent)
-            sound.update(visible: !sleeping && lakeWindow.isVisible, board: board)
+            updateAudio()
             board.needsDisplay = true
             if finished {
                 board.save.persist()
@@ -544,9 +554,14 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateFrames()
     }
 
+    private func updateAudio() {
+        sound.update(visible: !sleeping && lakeWindow.isVisible,
+                     aquariumVisible: !sleeping && tankWindow.isVisible, board: board)
+    }
+
     func updateFrames() {
         let showingGame = lakeWindow.isVisible || tankWindow.isVisible
-        sound.update(visible: !sleeping && lakeWindow.isVisible, board: board)
+        updateAudio()
         board.blur?.isHidden = !board.playing
         board.blur?.layer?.cornerRadius = board.page == .fight ? 18 : 22
         animation?.invalidate()

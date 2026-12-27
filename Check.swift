@@ -584,6 +584,21 @@ struct Check {
         board.page = .fight
         board.fight!.mode = .chase
         print("All four stereo themes decoded and results returned to Lake.")
+        let prior = board.save
+        board.save = Save()
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
+        board.save.aquariumMusic = true
+        let tankSave = try JSONEncoder().encode(board.save)
+        board.save = try JSONDecoder().decode(Save.self, from:tankSave)
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == "Lake")
+        precondition(Sound.theme(for:board, visible:true, aquariumVisible:true) == "Chase")
+        precondition(Sound.theme(for:board, visible:false) == nil)
+        board.save.toggleMute(.music)
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
+        board.save.setVolume(.music,0)
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
+        board.save = prior
+        print("Aquarium music opt-in, persistence, mute, zero, hidden tank and game priority passed.")
         try snapshot("ready")
         board.held = true
         board.started = true

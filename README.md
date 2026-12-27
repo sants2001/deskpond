@@ -78,6 +78,8 @@ Use **Choose Fish** on Mac or open a catch in **Journal** on Windows to pick you
 2. Drag **empty water** to move the whole tank. Clicking a fish opens its details. Resize with the top-left arrow on Mac or the plus and minus buttons on Windows.
 3. Click the checkmark on Mac or **Done** on Windows to let clicks pass through to your work again. Deskpond remembers the tank’s position and size.
 
+Choose **Aquarium Music** from the menu bar or tray to keep the lake theme playing while the tank is visible. It starts off and remembers your choice. The Music slider and mute button in Settings apply to the tank too.
+
 Both platforms offer **Aquarium Size** presets. Mac also has **Move to Corner**. To feed your fish, click empty water in interaction mode.
 
 Buy a decoration in **Tackle → Decor** and select **Arrange**. Drag it into place, pull the corner to resize, then click **Done**. Each background remembers its own layout.

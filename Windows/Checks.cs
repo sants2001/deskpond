@@ -171,6 +171,23 @@ partial class Deskpond {
         for(int i=1;i<=4;i++){Open(i);Capture(home,"Page"+i);}
         Open(2);tab=2;Capture(home,"Shop");
         Close();ToggleTank();ResizeTank(560);Interact(true);
+        Require(Theme()==null,"Aquarium silent by default");
+        ToggleAquariumMusic();
+        Require(Theme()=="Lake"&&Save.Load().AquariumMusic,"Aquarium music and persistence");
+        s.NoMusic=true;
+        Require(Theme()==null,"Aquarium respects mute");
+        s.NoMusic=false;
+        Start(1,0);
+        Require(Theme()=="Chase","Minigame takes priority");
+        Close();
+        Require(Theme()=="Lake","Lake returns to aquarium");
+        ToggleTank();
+        Require(Theme()==null,"Hidden aquarium is silent");
+        ToggleTank();
+        Require(Theme()=="Lake","Reopening tank restores music");
+        ToggleAquariumMusic();
+        Require(Theme()==null,"Aquarium music off");
+        Interact(true);
         for(int i=0;i<360;i++){now+=.04;Swim(.04);}
         Capture(tank,"Aquarium");
         s.Lineup=new System.Collections.Generic.List<int>{2,72,14,13,18,86};
