@@ -5,7 +5,7 @@ enum Page { case scores, lineup, lake, journal, gear, settings, fight, landed, e
 
 enum Action {
     case getUpdate, postponeUpdate
-    case scores(Bool), pick(Int), stockPage(Int), autoStock, close, first, reel, nextTier, practice(ReelGame), editDecor, aquarium, page(Page), pool(Int), inspect(Int), history(Int), music, effects, shop(ShopTab), preview(ShopItem), item(ShopItem), pause, quiet, pace, login
+    case scores(Bool), pick(Int), stockPage(Int), autoStock, close, first, reel, nextTier, practice(ReelGame), editDecor, aquarium, page(Page), pool(Int), inspect(Int), history(Int), mute(Save.Channel), volume(Save.Channel, Int, Bool), shop(ShopTab), preview(ShopItem), item(ShopItem), pause, quiet, pace, login
 }
 
 func label(_ text: String, _ x: Int, _ y: Int, _ size: Int, _ c: Int = light,
@@ -48,11 +48,24 @@ final class Board: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    private var sliding: Save.Channel?
+    private static let track = 110...274
+
+    static func volumePercent(_ x: CGFloat) -> Int {
+        let fraction = (x - CGFloat(track.lowerBound)) / CGFloat(track.count - 1)
+        return Int((100 * min(1, max(0, fraction))).rounded())
+    }
+
     override func mouseDown(with event: NSEvent) {
         let ringAtClick = displayedOffset
         if page != .fight || (displayedBubble == nil && ringAtClick == nil) { displayIfNeeded() }
         let point = convert(event.locationInWindow, from: nil)
         if let hit = buttons.last(where: { $0.0.contains(point) }) {
+            if case .volume(let channel, _, _) = hit.1 {
+                sliding = channel
+                onAction(.volume(channel, Self.volumePercent(point.x), false))
+                return
+            }
             if case .reel = hit.1 {
                 guard fight!.elapsed >= 0 else { return }
                 if fight!.mode == .bubbles && !started {
@@ -72,12 +85,20 @@ final class Board: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let channel = sliding {
+            onAction(.volume(channel, Self.volumePercent(convert(event.locationInWindow, from: nil).x), false))
+            return
+        }
         guard page == .fight && held else { return }
         fight?.moveLure(to: convert(event.locationInWindow, from: nil))
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let channel = sliding {
+            sliding = nil
+            onAction(.volume(channel, Self.volumePercent(convert(event.locationInWindow, from: nil).x), true))
+        }
         held = false
         needsDisplay = true
     }
@@ -503,16 +524,29 @@ final class Board: NSView {
             ("Open at login", "Run in the menu bar", loginLabel, .login)
         ]
         for (i, row) in rows.enumerated() {
-            let y = 93 + i * 62
-            bevel(16, y, 400, 58, ink)
-            label(row.0, 30, y + 9, 16)
-            label(row.1, 30, y + 33, 13, muted)
-            button(row.2, 294, y + 13, 108, 36, row.3, row.2 == "Off" ? slate : mint)
+            let y = 91 + i * 53
+            bevel(16, y, 400, 49, ink)
+            label(row.0, 30, y + 4, 16)
+            label(row.1, 30, y + 26, 13, muted)
+            button(row.2, 294, y + 6, 108, 34, row.3, row.2 == "Off" ? slate : mint)
         }
-        button(save.muteMusic == true ? "Music off" : "Music on", 16, 352, 194, 37, .music,
-               save.muteMusic == true ? slate : mint)
-        button(save.muteEffects == true ? "Effects off" : "Effects on", 222, 352, 194, 37, .effects,
-               save.muteEffects == true ? slate : mint)
+        for (i, channel) in [Save.Channel.music, .effects].enumerated() {
+            let y = 325 + i * 50
+            let value = save.level(channel)
+            let silent = save.silent(channel)
+            let accent = silent ? muted : (channel == .music ? mint : gold)
+            let left = Self.track.lowerBound, right = Self.track.upperBound
+            let x = left + ((right - left) * value + 50) / 100
+            bevel(16, y - 22, 400, 45, ink)
+            label(channel.title, 29, y - 10, 15)
+            tile(left, y - 4, right - left, 8, slate)
+            tile(left, y - 4, x - left, 8, accent)
+            bevel(x - 7, y - 10, 14, 20, accent, 2)
+            tile(x - 2, y - 5, 4, 10, ink)
+            buttons.append((NSRect(x: left - 10, y: y - 20, width: right - left + 20, height: 40), .volume(channel, value, false)))
+            label("\(value)%", 332, y - 9, 14, accent, .right)
+            button(silent ? "Unmute" : "Mute", 342, y - 16, 64, 30, .mute(channel), slate, 12)
+        }
         label(notice.isEmpty ? "Uses your Mac’s local time." : notice, 216, 407, 13, muted, .center)
     }
 }

@@ -28,6 +28,20 @@ public class Placement {
 public class Save {
     public int Coins, Rod, Float=3, Scene=19, Pace=1, Rank=1, Progress, Modes;
     public bool Quiet, Paused, NoGlass, NoMusic, NoSound;
+    public int MusicVolume=60, EffectsVolume=60;
+    public int Level(bool music)=>Max(0,Min(100,music?MusicVolume:EffectsVolume));
+    public bool Silent(bool music)=>Level(music)==0||(music?NoMusic:NoSound);
+    public double Gain(bool music)=>Silent(music)?0:Level(music)/60.0;
+    public void SetVolume(bool music,int value) {
+        value=Max(0,Min(100,value));
+        if(music) {MusicVolume=value;NoMusic=false;}
+        else {EffectsVolume=value;NoSound=false;}
+    }
+    public void ToggleMute(bool music) {
+        if(Level(music)==0) SetVolume(music,60);
+        else if(music) NoMusic=!NoMusic;
+        else NoSound=!NoSound;
+    }
     public int[] Best=new int[40];
     public List<Catch> Book=new List<Catch>();
     public List<int> Owned=new List<int>(), Lineup=new List<int>(), Decor=new List<int>();

@@ -500,13 +500,19 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             board.historyPage = 0
         case .history(let delta):
             board.historyPage += delta
-        case .music:
-            board.save.muteMusic = board.save.muteMusic != true
+        case .volume(let channel, let percent, let finished):
+            board.save.setVolume(channel, percent)
+            sound.update(visible: !sleeping && lakeWindow.isVisible, board: board)
+            board.needsDisplay = true
+            if finished {
+                board.save.persist()
+                if channel == .effects { sound.play(.pop, save: board.save) }
+            }
+            return
+        case .mute(let channel):
+            board.save.toggleMute(channel)
             board.save.persist()
-        case .effects:
-            board.save.muteEffects = board.save.muteEffects != true
-            board.save.persist()
-            sound.play(.pop, save: board.save)
+            if channel == .effects { sound.play(.pop, save: board.save) }
         case .shop(let tab):
             board.shopItem = tab.items.first(where: board.save.equipped) ?? tab.items[0]
         case .preview(let item):

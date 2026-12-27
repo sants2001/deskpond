@@ -80,6 +80,12 @@ partial class Deskpond {
     void Check() {
         DialChecks();
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
+        var mix=new Save();
+        Require(mix.Gain(true)==1&&mix.Gain(false)==1&&VolumePercent(0)==0&&VolumePercent(199)==50&&VolumePercent(500)==100,"Volume defaults and slider limits");
+        mix.SetVolume(true,24);mix.SetVolume(false,92);mix.ToggleMute(false);
+        Require(mix.Silent(false)&&mix.Level(false)==92&&mix.Gain(true)==.4,"Independent music and effects");
+        mix.ToggleMute(false);mix.SetVolume(true,0);
+        Require(!mix.Silent(false)&&mix.Level(false)==92&&mix.Silent(true),"Unmute and zero volume");
         Require(!s.NoMusic&&File.Exists(Asset("Lake.m4a")),"Default game music");
         Require(GameThemes.SequenceEqual(new[]{"Rings","Chase","Bubbles","Dial"})&&
             GameThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Four minigame themes");
@@ -136,12 +142,14 @@ partial class Deskpond {
         Require(saved.Rod==10&&saved.Lineup.Count==5&&saved.Book.Count==6&&saved.Best[20]==500,"Save round trip");
         saved.Place(16).X=288;
         saved.Placed=true;saved.Left=91;saved.Top=142;saved.Width=520;
-        saved.Rank=8;saved.Progress=1;saved.Quiet=true;saved.NoMusic=true;
+        saved.Rank=8;saved.Progress=1;saved.Quiet=true;
+        saved.SetVolume(true,42);saved.SetVolume(false,71);saved.NoMusic=true;
         saved.Write();
         var legacy=File.ReadAllText(Save.FileName).Replace("<SavedWith>"+Save.Version+"</SavedWith>","");
         Require(!legacy.Contains("SavedWith"),"Pre-notifier fixture");
         File.WriteAllText(Save.FileName,legacy);
         var restored=Save.Load();
+        Require(restored.Silent(true)&&restored.Level(true)==42&&restored.Level(false)==71,"Volume and mute settings survived upgrade");
         restored.Write();
         Require(File.ReadAllText(Save.FileName+".upgrade")==legacy && json.Serialize(restored)==json.Serialize(saved),"Full upgrade snapshot and field equality");
         var current=File.ReadAllText(Save.FileName);

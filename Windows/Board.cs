@@ -127,6 +127,45 @@ partial class Deskpond {
             }
         }
     }
+    bool? slidingMusic;
+    const int TrackLeft=110, TrackWidth=178;
+    static int VolumePercent(double x)=>(int)Round(100*Max(0,Min(1,(x-TrackLeft)/TrackWidth)));
+    void DragVolume(Point p) {
+        if(!slidingMusic.HasValue) return;
+        s.SetVolume(slidingMusic.Value,VolumePercent(p.X));
+        Audio();
+        home.InvalidateVisual();
+    }
+    void FinishVolume() {
+        if(!slidingMusic.HasValue) return;
+        bool music=slidingMusic.Value;
+        slidingMusic=null;
+        s.Write();
+        if(!music) Sound("pop");
+    }
+    void VolumeRow(int y,bool music) {
+        int level=s.Level(music);
+        bool silent=s.Silent(music);
+        int accent=silent?Soft:music?Mint:Gold;
+        double fill=TrackWidth*level/100.0;
+        home.Box(20,y,416,43,Ink);
+        home.Text(music?"Music":"Effects",32,y+11,15);
+        home.Box(TrackLeft,y+18,TrackWidth,8,Blue,4);
+        home.Box(TrackLeft,y+18,fill,8,accent,4);
+        home.Dot(TrackLeft+fill,y+22,9,accent);
+        home.Dot(TrackLeft+fill,y+22,3,Ink);
+        home.Text(level+"%",342,y+12,14,accent,2);
+        home.Hit(TrackLeft-12,y,TrackWidth+24,43,()=>{
+            if(!home.CaptureMouse()) return;
+            slidingMusic=music;
+            DragVolume(home.MouseAt);
+        });
+        home.Button(silent?"Unmute":"Mute",352,y+5,76,33,()=>{
+            s.ToggleMute(music);
+            s.Write();Audio();
+            if(!music) Sound("pop");
+        });
+    }
     void Settings() {
         int y=72;
         void Option(string text,Action change) {
@@ -136,8 +175,8 @@ partial class Deskpond {
         Option("Ripple frequency    "+new[]{"Often","Relaxed","Sparse","Test (10 to 30 seconds)"}[s.Pace],()=>s.Pace=(s.Pace+1)%4);
         Option(s.Paused?"Resume ripples":"Pause ripples",Pause);
         Option("Quiet weekdays 9 AM to 4 PM    "+(s.Quiet?"On":"Off"),()=>s.Quiet=!s.Quiet);
-        Option("Music    "+(s.NoMusic?"Off":"On"),()=>s.NoMusic=!s.NoMusic);
-        Option("Effects    "+(s.NoSound?"Off":"On"),()=>s.NoSound=!s.NoSound);
+        VolumeRow(y,true);y+=54;
+        VolumeRow(y,false);y+=54;
         Option("Aquarium glass    "+(s.NoGlass?"Off":"On"),()=>s.NoGlass=!s.NoGlass);
         Option("Quit Deskpond",Exit);
     }

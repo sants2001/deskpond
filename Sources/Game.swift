@@ -399,6 +399,39 @@ struct Save: Codable {
 
     var muteMusic: Bool?
     var muteEffects: Bool?
+    var musicVolume: Int?
+    var effectsVolume: Int?
+
+    enum Channel {
+        case music, effects
+        var title: String { self == .music ? "Music" : "Effects" }
+    }
+
+    func level(_ channel: Channel) -> Int {
+        min(100, max(0, (channel == .music ? musicVolume : effectsVolume) ?? 60))
+    }
+
+    func silent(_ channel: Channel) -> Bool {
+        level(channel) == 0 || (channel == .music ? muteMusic : muteEffects) == true
+    }
+
+    func gain(_ channel: Channel) -> Float {
+        silent(channel) ? 0 : Float(level(channel)) / 60
+    }
+
+    mutating func setVolume(_ channel: Channel, _ percent: Int) {
+        let value = min(100, max(0, percent))
+        switch channel {
+        case .music: musicVolume = value; muteMusic = false
+        case .effects: effectsVolume = value; muteEffects = false
+        }
+    }
+
+    mutating func toggleMute(_ channel: Channel) {
+        if level(channel) == 0 { setVolume(channel, 60); return }
+        if channel == .music { muteMusic = muteMusic != true }
+        else { muteEffects = muteEffects != true }
+    }
     var coins = 0
     var book: [String: Record] = [:]
     var rod = 0

@@ -3,16 +3,16 @@ import AVFoundation
 final class Sound {
     enum Cue: String, CaseIterable { case cast, reel, hook, pop, miss, caught = "catch" }
 
-    private static func player(_ name: String, _ ext: String, _ volume: Float) -> AVAudioPlayer? {
+    private static func player(_ name: String, _ ext: String) -> AVAudioPlayer? {
         guard let url = Bundle.main.url(forResource: name, withExtension: ext),
               let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
-        player.volume = volume
+        player.volume = 0
         player.prepareToPlay()
         return player
     }
 
     static func theme(for board: Board, visible: Bool) -> String? {
-        guard visible && board.save.muteMusic != true else { return nil }
+        guard visible && !board.save.silent(.music) else { return nil }
         guard board.page == .fight, let mode = board.fight?.mode else { return "Lake" }
         switch mode {
         case .rings: return "Rings"
@@ -25,7 +25,7 @@ final class Sound {
     private var themes: [String: AVAudioPlayer] = [:]
     private var background: AVAudioPlayer?
     private let effects = Dictionary(uniqueKeysWithValues: Cue.allCases.map {
-        ($0, player($0.rawValue, "wav", $0 == .reel ? 0.18 : 0.45))
+        ($0, player($0.rawValue, "wav"))
     })
 
     init() {
@@ -34,13 +34,14 @@ final class Sound {
 
     func wind(_ active: Bool, save: Save) {
         guard let reel = effects[.reel] ?? nil else { return }
-        let shouldPlay = active && save.muteEffects != true
+        let shouldPlay = active && !save.silent(.effects)
         guard reel.isPlaying != shouldPlay else { return }
-        if shouldPlay { reel.play() } else { reel.pause() }
+        if shouldPlay { reel.volume = 0.18 * save.gain(.effects); reel.play() } else { reel.pause() }
     }
 
     func play(_ cue: Cue, save: Save) {
-        guard save.muteEffects != true, let sound = effects[cue] ?? nil else { return }
+        guard !save.silent(.effects), let sound = effects[cue] ?? nil else { return }
+        sound.volume = 0.45 * save.gain(.effects)
         if cue == .hook || cue == .pop {
             sound.enableRate = true
             sound.rate = Float.random(in: 0.93...1.10)
@@ -53,7 +54,7 @@ final class Sound {
         let save = board.save
         let name = Self.theme(for: board, visible: visible)
         if let name, themes[name] == nil {
-            themes[name] = Self.player(name, "m4a", 0)
+            themes[name] = Self.player(name, "m4a")
             themes[name]?.numberOfLoops = -1
         }
         let next = name.flatMap { themes[$0] }
@@ -62,12 +63,16 @@ final class Sound {
             background = next
             next?.volume = 0
         }
+        let volume = 0.21 * save.gain(.music)
         if let next, !next.isPlaying {
             next.play()
-            next.setVolume(0.21, fadeDuration: 0.12)
+            next.setVolume(volume, fadeDuration: 0.12)
+        } else if next?.volume != volume {
+            next?.volume = volume
         }
-        if !visible || save.muteEffects == true {
-            for effect in effects.values { effect?.stop() }
+        for (cue, player) in effects {
+            if !visible || save.silent(.effects) { player?.stop() }
+            else { player?.volume = (cue == .reel ? 0.18 : 0.45) * save.gain(.effects) }
         }
     }
 }

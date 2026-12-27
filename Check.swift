@@ -520,6 +520,28 @@ struct Check {
             board.setFrameSize(size)
             try render("\(page)", width: Int(size.width), height: Int(size.height)) { board.draw(board.bounds) }
             for (frame, _) in board.buttons { precondition(board.bounds.contains(frame)) }
+            if page == .settings {
+                let previous = board.save
+                var mix = Save()
+                precondition(mix.gain(.music) == 1 && mix.gain(.effects) == 1)
+                precondition(Board.volumePercent(0) == 0 && Board.volumePercent(192) == 50 && Board.volumePercent(400) == 100)
+                mix.setVolume(.effects, 92)
+                mix.setVolume(.music, 24)
+                mix.toggleMute(.effects)
+                precondition(mix.silent(.effects) && mix.level(.effects) == 92 && mix.gain(.music) == 0.4)
+                let data = try JSONEncoder().encode(mix)
+                board.save = try JSONDecoder().decode(Save.self, from: data)
+                precondition(board.save.silent(.effects) && board.save.level(.music) == 24)
+                try render("volume", width:864, height:1016) { pixels(0,0,2) { board.draw(board.bounds) } }
+                board.save.toggleMute(.effects)
+                precondition(board.save.level(.effects) == 92 && !board.save.silent(.effects))
+                board.save.setVolume(.music, 0)
+                precondition(Sound.theme(for:board, visible:true) == nil)
+                board.save.toggleMute(.music)
+                precondition(board.save.gain(.music) == 1)
+                board.save = previous
+                print("Volume levels, independent mute, restore, endpoints and persistence passed.")
+            }
         }
         board.page = .scores
         board.setFrameSize(Board.fullSize)

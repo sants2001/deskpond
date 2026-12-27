@@ -52,6 +52,8 @@ partial class Deskpond {
         home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
         home.Dismiss=Close; game.Dismiss=Close; spot.Dismiss=Close;
         tank.Dismiss=()=>Interact(false);
+        home.Move=DragVolume;
+        home.LostMouseCapture+=(sender,e)=>FinishVolume();
         game.Down=Tap;
         game.Move=p=>{if(r.Mode==1) r.Lure=p;};
         game.Up=p=>r.Held=false;
@@ -59,7 +61,6 @@ partial class Deskpond {
         spot.Down=p=>Start(RandomGame());
         TankEvents();
         if(!test) {
-            wind.Volume=.16; fx.Volume=.44;
             wind.Open(new Uri(Asset("reel.wav")));
             wind.MediaEnded+=(a,b)=>{wind.Position=TimeSpan.Zero;if(winding) wind.Play();};
         }
@@ -111,11 +112,11 @@ partial class Deskpond {
     }
     void Pause() {s.Paused=!s.Paused;spot.Shell.Hide();s.Write(); Schedule();}
     void Sound(string name) {
-        if(s.NoSound||testing) return;
+        if(s.Silent(false)||testing) return;
         fx.Open(new Uri(Asset(name+".wav")));fx.Play();
     }
     string Theme() {
-        if(s.NoMusic||(!home.IsVisible&&!game.IsVisible)) return null;
+        if(s.Silent(true)||(!home.IsVisible&&!game.IsVisible)) return null;
         if(game.IsVisible&&!ended) return GameThemes[r.Mode];
         return "Lake";
     }
@@ -124,18 +125,21 @@ partial class Deskpond {
         var name=Theme();
         MediaPlayer song=null;
         if(name!=null&&!themes.TryGetValue(name,out song)) {
-            song=new MediaPlayer{Volume=.19};
+            song=new MediaPlayer();
             song.Open(new Uri(Asset(name+".m4a")));
             song.MediaEnded+=(a,b)=>{song.Position=TimeSpan.Zero;if(music==song) song.Play();};
             themes[name]=song;
         }
+        if(song!=null) song.Volume=.19*s.Gain(true);
+        wind.Volume=.16*s.Gain(false);
+        fx.Volume=.44*s.Gain(false);
         if(music!=song) {
             music?.Pause();
             music=song;
             music?.Play();
         }
-        if(!game.IsVisible||s.NoSound) {wind.Stop();winding=false;}
-        if((!home.IsVisible&&!game.IsVisible)||s.NoSound) fx.Stop();
+        if(!game.IsVisible||s.Silent(false)) {wind.Stop();winding=false;}
+        if((!home.IsVisible&&!game.IsVisible)||s.Silent(false)) fx.Stop();
     }
     void Schedule()=>next=now+s.Delay(Encounter.Rng.NextDouble());
     void Close() {
@@ -192,7 +196,7 @@ partial class Deskpond {
                 ended=true; earned=s.Finish(r);s.Write();Audio();
                 Sound(r.Score>=r.Goal?"catch":"miss");
             }
-            bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.NoSound&&!testing;
+            bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.Silent(false)&&!testing;
             if(pull!=winding) {winding=pull;if(pull)wind.Play();else wind.Pause();}
             game.InvalidateVisual();
         } else if(spot.IsVisible) {
