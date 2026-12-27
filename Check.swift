@@ -170,17 +170,17 @@ struct Check {
         precondition(store.data(forKey: Save.key) == corrupted && store.data(forKey: Save.key + ".backup") == original)
         store.removeObject(forKey: Save.key)
         precondition((try? Save.load(from: store, version: "1.14.0")) == nil)
-        for (remote, expected) in [("1.13.0",false),("1.14.0",true),("1.9.0",false),("1.100.0",true),("2.0.0",true)] {
-            let bytes = Data("{\"mac\":{\"version\":\"\(remote)\"}}".utf8)
-            let value = try UpdateChecker.available(bytes, current: "1.13.0")
-            precondition(value == (expected ? remote : nil))
+        let feed = #"{"mac":{"version":"1.13.1","size":12949959,"sha256":"01452d933471d5ba55aec7bf2c129b9f4b1e5cc7bdfe0c8c7ef69c7a355514f1","url":"https://github.com/sants2001/deskpond/releases/download/v1.13.1/Deskpond-1.13.1-macOS-universal.zip","signature":"08B4YP9jfr/Eqji4110fxjHC8QcFiwZFTM3cPT0KZM2GX7jgNYBJbLhu/5tjK4wDK0SMrAEpCg5/eQubI1T0SQ=="}}"#
+        for (current, expected) in [("1.13.0",true),("1.13.1",false),("1.13.2",false),("1.9.0",true),("1.100.0",false)] {
+            let next = try UpdateChecker.available(Data(feed.utf8),current:current)
+            precondition((next != nil) == expected)
         }
-        for invalid in ["1.14","1.14.0-beta","1.14.0/other","1.2.3.4"] {
-            let bytes = Data("{\"mac\":{\"version\":\"\(invalid)\"}}".utf8)
+        for field in ["1.13.1", "12949959", "08B4YP9", "01452d93"] {
+            let corrupt = feed.replacingOccurrences(of:field,with:"1.13.3")
             do {
-                _ = try UpdateChecker.available(bytes, current: "1.13.0")
-                preconditionFailure("Invalid version accepted")
-            } catch { }
+                _ = try UpdateChecker.available(Data(corrupt.utf8),current:"1.13.0")
+                preconditionFailure("Untrusted feed accepted")
+            } catch {}
         }
         print("1.12 save upgrade, record equality, backups, damaged data and update versions passed.")
     }
@@ -505,7 +505,7 @@ struct Check {
         let board = Board(frame: NSRect(x: 0, y: 0, width: 432, height: 508))
         board.save = Save()
         board.tide = .night
-        board.updateVersion = "1.14.0"
+        board.updateVersion = "1.13.3"
         try render("update", width: 432, height: 508) { board.draw(board.bounds) }
         board.updateVersion = nil
         board.fight = Fight(fish: Catch(tide: .night, index: 29, mm: 10107), rod: 0)

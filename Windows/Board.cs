@@ -31,8 +31,8 @@ partial class Deskpond {
             if(available!=null) {
                 v.Box(25,86,406,119,Ink,12,.97);
                 v.Text("Deskpond "+available+" is available",228,96,18,Gold,1);
-                v.Text("Unsigned preview. Extract the entire ZIP after quitting.",228,124,13,White,1);
-                v.Button("Download update",42,153,181,37,Download,Mint);
+                v.Text("Your catches and gear stay on this PC.",228,124,13,White,1);
+                v.Button("Update & Restart",42,153,181,37,InstallUpdate,Mint);
                 v.Button("Remind me later",233,153,181,37,Later);
             }
             v.Text(pools[pool]+" pool",20,244,22);

@@ -12,6 +12,35 @@ partial class Deskpond {
         if(!ok) throw new InvalidOperationException(name);
         File.AppendAllText("test.txt",name+" passed\n");
     }
+    void CheckInstaller() {
+        var test=new SignedUpdate{version="1.13.1",size=12409222,sha256="abacf76f956b9e3506c41b86d33921954f3131391dddfb46897ef3f3469e81c9",
+            signature="az683U9VpRm4qeEjEaIac0vShEc8J+NqrD4urbrbl243IoxjdIw+O82MsNbnTHnn4x+PywQkyQM4dPMAYcRYnw=="};
+        test.Verify();
+        try { test.ValidateArchive(new byte[1]);throw new Exception("Truncated file accepted"); } catch(InvalidDataException) {}
+        test.version="1.13.2";
+        try { test.Verify();throw new Exception("Wrong version accepted"); } catch(System.Security.Cryptography.CryptographicException) {}
+        Require(System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Save).Assembly.Location).ProductName=="Deskpond","Approved release, tamper checks and product identity");
+        var root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root,"Assets"));
+        try {
+            using(var ms=new MemoryStream()) {
+                using(var zip=new System.IO.Compression.ZipArchive(ms,System.IO.Compression.ZipArchiveMode.Create,true))
+                    zip.CreateEntry("../other.txt");
+                try { UpdateFiles(ms.ToArray(),root);throw new Exception("Bad path accepted"); } catch(InvalidDataException) {}
+            }
+            var exe=Path.Combine(root,"Deskpond.exe");
+            File.WriteAllText(exe,"old");
+            foreach(bool fail in new[]{true,false}) {
+                var stage=Path.Combine(root,Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(stage);
+                File.WriteAllText(Path.Combine(stage,"Deskpond.exe"),"new");
+                File.WriteAllText(Path.Combine(stage,"NOTICE"),"new");
+                try { SwitchFiles(root,stage,new[]{"Deskpond.exe","NOTICE"},()=>{if(fail) throw new IOException();}); }
+                catch(IOException) when(fail) {}
+                Require(File.ReadAllText(exe)==(fail?"old":"new") && File.Exists(Path.Combine(root,"NOTICE"))!=fail,fail?"Update rollback":"Update replacement");
+            }
+        } finally {Directory.Delete(root,true);}
+    }
     void Capture(View v,string name) {
         v.InvalidateVisual();v.Shell.UpdateLayout();
         v.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
@@ -62,7 +91,8 @@ partial class Deskpond {
         foreach(var invalid in new[]{"1.14","2.0.0-beta","1.0.0/other","1.2.3.4"}) {
             try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
         }
-        available=json.Deserialize<Feed>("{\"windows\":{\"version\":\"1.14.0\"}}").windows.version;
+        CheckInstaller();
+        available="1.13.3";
         Capture(home,"Update");
         available=null;
         Capture(home,"Lake");Surface();Capture(spot,"Ripple");

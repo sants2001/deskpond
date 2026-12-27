@@ -45,9 +45,11 @@ Both versions share 105 creatures, four games, five rarity tiers and the same an
 
 ## Updating Deskpond
 
-Install 1.13.0 or later once to get automatic checks. Direct downloads check for new versions on launch and about once a day while running. A notice appears in the Lake panel. Choose **Download update** to open the matching GitHub ZIP or **Remind me later** to wait a day. The menu bar or tray also has **Check for Updates** and a **Check Automatically** toggle. Store packages leave updates to Microsoft.
+**On 1.13.1 or earlier?** [Download 1.13.2 or later](https://deskpond.app/#download) once. Quit Deskpond, then replace the Mac app in a writable Applications folder or extract the full Windows ZIP into a new folder you own. Your catches, gear and aquarium stay with the same computer and user account.
 
-Quit the old copy first. On Mac replace the app in Applications. On Windows extract the new ZIP to a fresh folder and open the new executable. Keep the same computer and user account. These updates preserve local progress and keep a pre-upgrade copy. There is no cross-device sync. [Update and recovery help](https://deskpond.app/support#updates)
+After that, direct downloads check about once a day. Choose **Update & Restart** in the Lake panel to install the next release. Deskpond checks the signed release details and downloaded file before replacing the app. Finish any active cast first. **Remind me later** waits a day. The menu bar or tray has **Check for Updates** and **Check Automatically**. Microsoft Store packages leave updates to Microsoft.
+
+[Update and recovery help](https://deskpond.app/support#updates)
 
 ## Your first catch
 
@@ -93,7 +95,7 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 
 ## Windows privacy
 
-Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in direct-download builds request the same public release list at deskpond.vercel.app for everyone. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
+Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in direct-download builds request the same public release list at deskpond.app for everyone. Earlier versions use deskpond.vercel.app. Approving an update downloads the Windows ZIP from GitHub. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
 
 Deskpond checks the pointer position and available desktop space to place ripples. It uses the local clock for fishing pools, quiet hours and catch times. It does not record your screen or track what you do in other apps.
 

@@ -78,11 +78,12 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.addButton(withTitle: "Quit")
             alert.addButton(withTitle: "Support")
             if alert.runModal() == .alertSecondButtonReturn {
-                NSWorkspace.shared.open(URL(string: "https://deskpond.vercel.app/support#updates")!)
+                NSWorkspace.shared.open(URL(string: "https://deskpond.app/support#updates")!)
             }
             NSApp.terminate(nil)
             return
         }
+        updates.canRestart = { [weak self] in self?.board.playing == false }
         updates.start { [weak self] version in
             self?.board.updateVersion = version
             self?.board.needsDisplay = true
@@ -192,7 +193,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if spotWindow.isVisible { add("Cast now", #selector(cast)) }
         add(board.save.paused ? "Resume ripples" : "Pause ripples", #selector(togglePause))
         menu.addItem(.separator())
-        add(board.updateVersion.map { "Download Deskpond " + $0 + "…" } ?? "Check for Updates…", #selector(checkUpdates))
+        add(board.updateVersion.map { "Update to Deskpond " + $0 + "…" } ?? "Check for Updates…", #selector(checkUpdates))
         let auto = menu.addItem(withTitle: "Check Automatically", action: #selector(toggleUpdates), keyEquivalent: "")
         auto.target = self
         auto.state = updates.enabled ? .on : .off
