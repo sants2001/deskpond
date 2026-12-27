@@ -442,7 +442,11 @@ struct Save: Codable {
     var pace = 1
     var total: Int { book.values.reduce(0) { $0 + $1.number } }
 
-    static let rates = ["Often", "Relaxed", "Sparse", "Test"]
+    static let rates: [(label: String, window: String, seconds: ClosedRange<Double>)] = [
+        ("15 min", "Random, 5 to 15 minutes", 300...900),
+        ("30 min", "Random, 15 to 30 minutes", 900...1800),
+        ("1 hour", "Random, 30 to 60 minutes", 1800...3600),
+    ]
     static let key = "fishing-v1"
 
     static func load(from store: UserDefaults, version: String) throws -> Save {
@@ -456,6 +460,7 @@ struct Save: Codable {
             store.set(data, forKey: key + ".backup")
             store.set(version, forKey: key + ".version")
         }
+        if !rates.indices.contains(save.pace) { save.pace = 1 }
         save.updateNames()
         return save
     }
@@ -546,12 +551,8 @@ struct Save: Codable {
         return !paused && !(quiet && (2...6).contains(weekday) && (9..<16).contains(hour))
     }
 
-    var testing: Bool { pace == 3 }
-
     func waitTime() -> TimeInterval {
-        if testing { return Double.random(in: 10...30) }
-        let minutes = [4.0, 16.0, 43.0][pace]
-        return 60 * (minutes * 0.2 - log(Double.random(in: 0.000001...1)) * minutes * 0.8)
+        Double.random(in: Self.rates[pace].seconds)
     }
 }
 

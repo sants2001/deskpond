@@ -148,6 +148,11 @@ struct Check {
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         let original = Data(#"{"owned":[0,3,2,25],"angler":{"rank":8,"progress":1,"modes":[]},"quiet":true,"float":0,"paused":false,"theme":1,"coins":4297,"book":{"Clownfish":{"history":[{"mm":98,"date":721692800}],"number":1,"best":98},"Whale Shark":{"best":8522,"history":[{"date":721692800,"mm":8522}],"number":1}},"rod":2,"bestScores":{"fishing.Gold Dial.0":500},"lineup":[2,32],"layouts":{"40":{"25":{"x":348,"size":87,"bottom":242}}},"decorations":[25],"pace":2}"#.utf8)
+        var legacy = try JSONDecoder().decode(Save.self, from: original)
+        legacy.pace = 3
+        store.set(try JSONEncoder().encode(legacy), forKey: Save.key)
+        let upgraded = try Save.load(from: store, version: "1.12")
+        precondition(upgraded.pace == 1 && upgraded.total == 2 && upgraded.coins == 4297)
         store.set(original, forKey: Save.key)
         var after = try Save.load(from: store, version: "1.13.0")
         precondition(after.total == 2 && after.coins == 4297 && after.currentRank.rank == 8)
@@ -466,16 +471,16 @@ struct Check {
         precondition(save.coins == coins - 360 && save.rod == 2)
         let restored = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(save))
         precondition(restored.total == save.total && restored.rod == 2 && restored.coins == save.coins)
-        save.pace = 3
-        let delays = (0..<10000).map { _ in save.waitTime() }
-        precondition(delays.allSatisfy { (10...30).contains($0) })
-        precondition(delays.min()! < 11 && delays.max()! > 29)
-        for pace in 0...2 {
-            save.pace = pace
-            let waits = (0..<10000).map { _ in save.waitTime() / 60 }
-            let mean = waits.reduce(0, +) / 10000
-            precondition(abs(mean / [4.0, 16.0, 43.0][pace] - 1) < 0.05)
-            print("Random interval mean in minutes:", mean)
+        precondition(Save().pace == 1)
+        let windows: [ClosedRange<Double>] = [300...900, 900...1800, 1800...3600]
+        precondition(Save.rates.map(\.seconds) == windows)
+        for (index, window) in windows.enumerated() {
+            save.pace = index
+            let waits = (0..<10000).map { _ in save.waitTime() }
+            precondition(waits.allSatisfy(window.contains))
+            precondition(waits.min()! < window.lowerBound + (window.upperBound - window.lowerBound) * 0.05)
+            precondition(waits.max()! > window.upperBound - (window.upperBound - window.lowerBound) * 0.05)
+            print("Ripple range passed", Save.rates[index].label, window)
         }
         print("Passed 30,000 rolls, all 105 fights, payouts, gear and save roundtrip")
         let area = CGRect(x: -1440, y: 0, width: 1440, height: 900)

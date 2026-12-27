@@ -62,7 +62,7 @@ After that, direct downloads check about once a day. Choose **Update & Restart**
   <img src="Media/catch.png" width="43%" alt="A Blue Tang catch worth 72 coins after a perfect 500.">
 </p>
 
-**Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
+**Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. In **Settings → Frequency**, choose a random wait of 5 to 15 minutes, 15 to 30 minutes (default), or 30 to 60 minutes.
 
 **Try the new reel** in **Practice → Gold Dial**. Tap when the arrow crosses the white center line for a Perfect (100). Light gold earns Great (85), outer gold earns Okay (55), and a tap outside scores zero. Each hit tightens the target and speeds up the next spin.
 

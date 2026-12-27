@@ -121,10 +121,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
                      NSWorkspace.sessionDidBecomeActiveNotification] {
             center.addObserver(self, selector: #selector(wake), name: name, object: nil)
         }
-        if CommandLine.arguments.contains("--test-ripples") {
-            board.save.pace = 3
-            board.save.persist()
-        } else if board.save.total == 0 {
+        if board.save.total == 0 {
             openLake()
         }
         if CommandLine.arguments.contains("--aquarium") { toggleTank() }
@@ -238,7 +235,6 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.schedule()
             }
         }
-        alarm?.tolerance = board.save.testing ? 0 : min(5, delay * 0.02)
     }
 
     func surface() {
@@ -251,11 +247,11 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         spot.elapsed = 0
-        spotDuration = board.save.testing ? 9 : Double.random(in: 22...38)
+        spotDuration = Double.random(in: 22...38)
         spotWindow.setFrameOrigin(origin)
         spotWindow.alphaValue = 0.1
         spotWindow.orderFrontRegardless()
-        if board.save.testing { schedule() }
+        schedule()
         updateFrames()
     }
 
@@ -580,7 +576,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard lakeWindow.isVisible else { return }
         board.time += dt
         board.tide = Tide.at(Date())
-        if board.playing && board.page != .fight && board.time - resultTime > (board.save.testing ? 9 : 12) {
+        if board.playing && board.page != .fight && board.time - resultTime > 12 {
             handle(.close)
             return
         }

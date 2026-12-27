@@ -172,7 +172,7 @@ partial class Deskpond {
             home.Button(text,20,y,416,43,()=>{change();s.Write();Schedule();Audio();});
             y+=54;
         }
-        Option("Ripple frequency    "+new[]{"Often","Relaxed","Sparse","Test (10 to 30 seconds)"}[s.Pace],()=>s.Pace=(s.Pace+1)%4);
+        Option("Ripple frequency    "+Save.Rates[s.Pace].Label,()=>s.Pace=(s.Pace+1)%Save.Rates.Length);
         Option(s.Paused?"Resume ripples":"Pause ripples",Pause);
         Option("Quiet weekdays 9 AM to 4 PM    "+(s.Quiet?"On":"Off"),()=>s.Quiet=!s.Quiet);
         VolumeRow(y,true);y+=54;

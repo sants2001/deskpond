@@ -67,6 +67,7 @@ public class Save {
         if(value==null || value.Best?.Length!=40 || value.Layout?.Length!=32 ||
             value.Book==null || value.Owned==null || value.Lineup==null || value.Decor==null)
             throw new InvalidDataException("Unsupported save. No data changed. See deskpond.vercel.app/support#updates.");
+        if(value.Pace<0||value.Pace>=Rates.Length) value.Pace=1;
         if(value.SavedWith!=Version) File.Copy(FileName,FileName+".upgrade",true);
         return value;
     }
@@ -122,7 +123,15 @@ public class Save {
         return pay;
     }
     public bool Allowed(DateTime t)=>!Paused&&!(Quiet&&t.DayOfWeek!=DayOfWeek.Saturday&&t.DayOfWeek!=DayOfWeek.Sunday&&t.Hour>=9&&t.Hour<16);
-    public double Delay(double u)=>Pace==3?10+u*20:60*new[]{4,16,43}[Pace]*(.2-.8*Log(Max(.000001,u)));
+    public static readonly (string Label,int MinSeconds,int MaxSeconds)[] Rates={
+        ("5 to 15 minutes",300,900),
+        ("15 to 30 minutes",900,1800),
+        ("30 to 60 minutes",1800,3600),
+    };
+    public double Delay(double u) {
+        var rate=Rates[Pace];
+        return rate.MinSeconds+(rate.MaxSeconds-rate.MinSeconds)*u;
+    }
 }
 class Encounter {
     public static readonly Random Rng=new Random();

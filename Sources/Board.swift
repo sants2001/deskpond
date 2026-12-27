@@ -519,7 +519,7 @@ final class Board: NSView {
         let loginLabel = login == .enabled ? "On" : (login == .requiresApproval ? "Approve" : "Off")
         let rows: [(String, String, String, Action)] = [
             ("Surprise ripples", "Over your open apps", save.paused ? "Off" : "On", .pause),
-            ("Frequency", ["4 min average", "16 min average", "43 min average", "Every 10 to 30 seconds"][save.pace], Save.rates[save.pace], .pace),
+            ("Frequency", Save.rates[save.pace].window, Save.rates[save.pace].label, .pace),
             ("Quiet work hours", "Mon to Fri, 9 AM to 4 PM", save.quiet ? "On" : "Off", .quiet),
             ("Open at login", "Run in the menu bar", loginLabel, .login)
         ]

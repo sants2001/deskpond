@@ -94,7 +94,14 @@ partial class Deskpond {
         Require(Enumerable.Range(0,1000).GroupBy(Encounter.Rarity).Select(g=>g.Count()).SequenceEqual(new[]{520,280,140,50,10}),"Rarity distribution");
         Require(Encounter.Pool(4)==2&&Encounter.Pool(5)==0&&Encounter.Pool(12)==1&&Encounter.Pool(18)==2,"Pool edges");
         Require(Enumerable.Range(0,4).Select(i=>RandomGame()).Distinct().Count()==4,"Game mix");
-        s.Pace=3;Require(s.Delay(0)==10&&s.Delay(1)==30,"Random test interval bounds");
+        Require(s.Pace==1&&Save.Rates.Length==3,"Default frequency and available speeds");
+        var ranges=new[]{(300,900),(900,1800),(1800,3600)};
+        for(int i=0;i<ranges.Length;i++) {
+            s.Pace=i;
+            var (low,high)=ranges[i];
+            Require(s.Delay(0)==low&&s.Delay(.5)==(low+high)/2.0&&s.Delay(1)==high,"Ripple timing "+i);
+        }
+        s.Pace=1;
         Require(Newer("1.14.0","1.13.0")=="1.14.0" && Newer("1.9.0","1.13.0")==null && Newer("1.13.0","1.13.0")==null,"Update comparison");
         foreach(var invalid in new[]{"1.14","2.0.0-beta","1.0.0/other","1.2.3.4"}) {
             try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
@@ -153,6 +160,10 @@ partial class Deskpond {
         restored.Write();
         Require(File.ReadAllText(Save.FileName+".upgrade")==legacy && json.Serialize(restored)==json.Serialize(saved),"Full upgrade snapshot and field equality");
         var current=File.ReadAllText(Save.FileName);
+        saved.Pace=3;
+        saved.Write();
+        var migrated=Save.Load();
+        Require(migrated.Pace==1 && migrated.Coins==saved.Coins && migrated.Book.Count==saved.Book.Count,"Legacy ripple speed and progress");
         File.WriteAllText(Save.FileName,"broken");
         try {Save.Load();throw new Exception("Damaged data accepted");} catch(InvalidDataException) {}
         Require(File.ReadAllText(Save.FileName)=="broken" && File.ReadAllText(Save.FileName+".upgrade")==legacy,"Keep damaged file and upgrade backup");

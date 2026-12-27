@@ -200,7 +200,7 @@ partial class Deskpond {
             if(pull!=winding) {winding=pull;if(pull)wind.Play();else wind.Pause();}
             game.InvalidateVisual();
         } else if(spot.IsVisible) {
-            if(now>=expires) Close(); else spot.InvalidateVisual();
+            if(now>=expires) spot.Shell.Hide(); else spot.InvalidateVisual();
         } else if(now>=next&&!game.IsVisible&&!home.IsVisible) {
             if(s.Allowed(DateTime.Now)) Surface();else Schedule();
         }
