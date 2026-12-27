@@ -29,13 +29,13 @@ partial class Deskpond {
         frame=r.Snapshot();
         if(r.Practice) v.Text("PRACTICE",17,40,10,Mint);
         var p=r.Target;
-        bool good=Abs(r.Offset)<=r.Perfect;
+        bool good=r.Mode==0&&Abs(r.Offset)<=r.RingPerfect;
         string hint;
         switch(r.Mode) {
         case 0:
             v.Dot(p.X,p.Y,32,0x135667);
             v.Fish(r.Id,p.X,p.Y,50);
-            v.Dot(p.X,p.Y,32,Mint,2*(r.Perfect-1.5));
+            v.Dot(p.X,p.Y,32,Mint,2*(r.RingPerfect-1.5));
             v.Dot(p.X,p.Y,32+r.Offset,good?Gold:White,3);
             hint=good?"Tap for 100!":"Tap when the rings meet";
             break;
@@ -55,7 +55,7 @@ partial class Deskpond {
             break;
         default:
             Dial(v);
-            hint=good?"Tap for 100!":"Tap when the arrow hits gold";
+            hint="Tap on the white center line";
             break;
         }
         if(r.Pause>0) hint=r.Message;
@@ -78,16 +78,22 @@ partial class Deskpond {
         v.Dot(0,0,57,Ink);
         for(int i=0;i<6;i++) v.Dot(0,0,45+2*i,0x54dfe1,1.2);
         v.Dot(0,0,41,Panel);v.Dot(0,0,40,Soft,2);
-        double a=r.Perfect*PI/34;
         d.PushTransform(new RotateTransform(r.Zone*180/PI));
-        var zone=new StreamGeometry();
-        using(var path=zone.Open()) {
-            path.BeginFigure(new Point(58*Cos(a),-58*Sin(a)),true,true);
-            path.ArcTo(new Point(58*Cos(a),58*Sin(a)),new Size(58,58),0,false,SweepDirection.Clockwise,true,false);
-            path.LineTo(new Point(41*Cos(a),41*Sin(a)),true,false);
-            path.ArcTo(new Point(41*Cos(a),-41*Sin(a)),new Size(41,41),0,false,SweepDirection.Counterclockwise,true,false);
+        void Band(double limit,int tint,double outer=58) {
+            double a=limit*Encounter.RadiansPerOffset;
+            var zone=new StreamGeometry();
+            using(var path=zone.Open()) {
+                path.BeginFigure(new Point(outer*Cos(a),-outer*Sin(a)),true,true);
+                path.ArcTo(new Point(outer*Cos(a),outer*Sin(a)),new Size(outer,outer),0,false,SweepDirection.Clockwise,true,false);
+                path.LineTo(new Point(41*Cos(a),41*Sin(a)),true,false);
+                path.ArcTo(new Point(41*Cos(a),-41*Sin(a)),new Size(41,41),0,false,SweepDirection.Counterclockwise,true,false);
+            }
+            d.DrawGeometry(B(tint),null,zone);
         }
-        d.DrawGeometry(B(Abs(r.Offset)<=r.Perfect?0xffef70:0xffb631),new Pen(B(White),1.3),zone);
+        Band(r.DialWindow,0xffaa20);
+        Band(r.DialGreat,0xffdf52);
+        Band(r.DialPerfect+.20,0x935018,62);
+        Band(r.DialPerfect,0xffffff,62);
         d.Pop();
         d.PushTransform(new RotateTransform(r.Angle*180/PI));
         for(int i=0;i<10;i++) {

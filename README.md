@@ -62,7 +62,7 @@ Quit the old copy first. On Mac replace the app in Applications. On Windows extr
 
 **Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
 
-**Try the new reel** in **Practice → Gold Dial**. Watch the arrow on the crank and tap as it crosses the gold section.
+**Try the new reel** in **Practice → Gold Dial**. Tap when the arrow crosses the white center line for a Perfect (100). Light gold earns Great (85), outer gold earns Okay (55), and a tap outside scores zero. Each hit tightens the target and speeds up the next spin.
 
 <p align="center">
   <img src="Media/reel.png" width="540" alt="Gold Dial with a cork rod, a turning crank and a red bobber.">

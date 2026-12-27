@@ -24,7 +24,32 @@ partial class Deskpond {
         png.Frames.Add(BitmapFrame.Create(image));
         using(var stream=File.Create(name+".png")) png.Save(stream);
     }
+    static void DialChecks() {
+        foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
+            var dial=new Encounter(new Save{Rod=rod},3,tier){Size=1};
+            for(int spin=0;spin<5;spin++) {
+                double width=dial.DialWindow,beat=dial.Beat,line=dial.DialPerfect;
+                if(2*line*beat/34<1.0/60) throw new Exception("Dial too fast for 60 Hz");
+                var errors=new[]{line-.001,line+.001,dial.DialGreat-.001,dial.DialGreat+.001,width-.001,width+.001};
+                var points=new[]{100,85,85,55,55,0};
+                for(int i=0;i<errors.Length;i++) foreach(int sign in new[]{-1,1}) {
+                    var tap=dial.Snapshot();
+                    tap.Age=beat*(1-sign*errors[i]/34);
+                    tap.Tap(tap.Target);
+                    tap.Tap(tap.Target);
+                    if(tap.Score!=dial.Score+points[i]||tap.DialWindow!=width||tap.Beat!=beat) throw new Exception("Dial tap");
+                    tap.Tick(.6);
+                    if(points[i]==0) {
+                        if(tap.Misses!=1||tap.DialWindow!=width||tap.Beat!=beat) throw new Exception("Dial miss");
+                    } else if(spin<4&&(tap.DialWindow>=width||tap.DialPerfect>=line||tap.Beat>=beat)) throw new Exception("Dial progression");
+                }
+                dial.Age=beat;dial.Tap(dial.Target);dial.Tick(.6);
+            }
+            if(dial.Score!=500) throw new Exception("Dial perfect round");
+        }
+    }
     void Check() {
+        DialChecks();
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
         Require(!s.NoMusic&&File.Exists(Asset("Lake.m4a")),"Default game music");
         Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");

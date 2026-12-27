@@ -136,11 +136,23 @@ class Encounter {
     }
     int Assist=>Rod==1?1:Rod==2?2:0;
     int Foam=>Rod==8?4:Assist;
-    public double Beat=>(new[]{1.35,1.04,.94,.85,.78}[Tier]-Size*.055+(Tier==0?0:new[]{0,-.12,.08,-.06,.01}[Attempt%5]))*(Rod==6?1.25:1);
+    int dialHits;
+    public double DialWindow=>RingPerfect*(1-.10*dialHits);
+    public double DialGreat=>DialWindow*.52;
+    public double DialPerfect=>.70+.06*Assist-.025*dialHits;
+    public const double RadiansPerOffset=PI/34;
+    public double Beat {
+        get {
+            double duration=new[]{1.35,1.04,.94,.85,.78}[Tier]-Size*.055;
+            if(Mode==3) duration/=1+.08*dialHits;
+            else if(Tier>0) duration+=new[]{0,-.12,.08,-.06,.01}[Attempt%5];
+            return duration*(Rod==6?1.25:1);
+        }
+    }
     public double Offset=>(1-Age/Beat)*34;
-    public double Perfect=>4.9+.6*Assist;
+    public double RingPerfect=>4.9+.6*Assist;
     public double Zone=>Phase+Attempt*2.4;
-    public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*PI/34;
+    public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*RadiansPerOffset;
     public double Radius=>Mode==1?new[]{44,35,32,30,28}[Tier]-1.5*Size+(Rod==7?14:4*Assist):new[]{31,25,22.5,20,18}[Tier]-Size+2*Assist;
     public double Life=>new[]{1.40,1.15,1.02,.94,.86}[Tier]-.05*Size+.085*Foam;
     public Point Target {
@@ -170,7 +182,13 @@ class Encounter {
         if(Mode==2) {
             if(!Started) { Started=true; return; }
             Award((Target-p).Length<=Radius+5.5?PopValue:0,"Pop");
-        } else Award(Max(0,100-(int)Ceiling(6*Max(0,Abs(Offset)-Perfect))),Offset>0?"Early":"Late");
+        } else if(Mode==3) {
+            double distance=Abs(Offset);
+            if(distance<=DialPerfect) Award(100,"Perfect");
+            else if(distance<=DialGreat) Award(85,"Great");
+            else if(distance<=DialWindow) Award(55,"Okay");
+            else Award(0,"Miss");
+        } else Award(Max(0,100-(int)Ceiling(6*Max(0,Abs(Offset)-RingPerfect))),Offset>0?"Early":"Late");
     }
     public bool Tick(double dt) {
         if(Mode==1) {
@@ -183,6 +201,7 @@ class Encounter {
             Pause=Max(0,Pause-dt);
             if(Pause==0) {
                 Attempt++; Age=0;
+                if(Mode==3) dialHits=Attempt-Misses;
                 if(Mode==2) {
                     double prev=bubbleX;
                     do { bubbleX=Rng.Next(54,355); } while(Abs(prev-bubbleX)<94);
