@@ -1,0 +1,11 @@
+name: Deskpond release published
+on:
+  release:
+    types: [published]
+permissions: {}
+jobs:
+  signal:
+    if: github.repository == 'sants2001/deskpond' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Requesting a sync from the protected default branch.'

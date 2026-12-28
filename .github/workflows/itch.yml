@@ -1,0 +1,48 @@
+name: Sync itch.io
+on:
+  workflow_run:
+    workflows: [Deskpond release published]
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: '21 4 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: deskpond-itch
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: >-
+      github.repository == 'sants2001/deskpond' &&
+      github.ref == 'refs/heads/codex/deskpond' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'release' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: itch-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Tools/itch.mjs
+            Tools/itch.test.mjs
+          sparse-checkout-cone-mode: false
+      - run: node --test Tools/itch.test.mjs
+      - name: Verify both approved downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node Tools/itch.mjs prepare
+      - name: Verify Butler 15.32.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o butler.zip https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default
+          echo '2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5  butler.zip' | sha256sum -c -
+          unzip -q butler.zip
+          chmod +x butler
+          ./butler version
+      - name: Update and confirm both channels
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: node Tools/itch.mjs publish
