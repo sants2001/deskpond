@@ -43,6 +43,25 @@ final class Board: NSView {
     var onAction: (Action) -> Void = { _ in }
     var buttons: [(NSRect, Action)] = []
     var time = 0.0
+    private var greetingStart = -2.0
+    private var greeting = 2
+    private static let catArea = NSRect(x: 76, y: 112, width: 68, height: 66)
+
+    var greetingFrame: Int? {
+        let age = time - greetingStart
+        return page == .lake && age >= 0 && age < 1.6 ? greeting * 16 + Int(age * 10) : nil
+    }
+
+    func greetCat(at point: CGPoint) -> Bool {
+        guard page == .lake, updateVersion == nil, Self.catArea.contains(point) else { return false }
+        if time - greetingStart >= 0.2 {
+            greetingStart = time
+            greeting = (greeting + 1) % 3
+            needsDisplay = true
+        }
+        return true
+    }
+
     var tide = Tide.at(Date())
     var login = SMAppService.Status.notRegistered
     override var isFlipped: Bool { true }
@@ -60,6 +79,7 @@ final class Board: NSView {
         let ringAtClick = displayedOffset
         if page != .fight || (displayedBubble == nil && ringAtClick == nil) { displayIfNeeded() }
         let point = convert(event.locationInWindow, from: nil)
+        if greetCat(at: point) { return }
         if let hit = buttons.last(where: { $0.0.contains(point) }) {
             if case .volume(let channel, _, _) = hit.1 {
                 sliding = channel
@@ -104,6 +124,7 @@ final class Board: NSView {
     }
 
     override func resetCursorRects() {
+        if page == .lake && updateVersion == nil { addCursorRect(Self.catArea, cursor: .pointingHand) }
         for (area, _) in buttons { addCursorRect(area, cursor: .pointingHand) }
     }
 
@@ -140,7 +161,7 @@ final class Board: NSView {
         case .lake:
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(rect: NSRect(x: 8, y: 54, width: 416, height: 176)).addClip()
-            pixels(8, 54, 2) { lake(tide, time, save) }
+            pixels(8, 54, 2) { lake(tide, time, save, greeting: greetingFrame) }
             NSGraphicsContext.restoreGraphicsState()
             drawHome()
             if let version = updateVersion {

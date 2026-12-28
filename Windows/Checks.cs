@@ -126,7 +126,16 @@ partial class Deskpond {
         available="1.13.4";
         Capture(home,"Update");
         available=null;
-        Capture(home,"Lake");Surface();Capture(spot,"Ripple");
+        Capture(home,"Lake");
+        double savedTime=now;
+        for(int i=0;i<3;i++) {
+            now=savedTime+2*i;
+            GreetCat();GreetCat();now+=.55;
+            Require(DockPose()==7+16*i,"Dock greeting "+i);
+            Capture(home,"DockGreeting"+i);
+        }
+        now=savedTime;helloStart=-2;
+        Surface();Capture(spot,"Ripple");
         Require(spot.IsVisible&&!home.IsVisible,"Desktop ripple");
         Require(Theme()==null,"Silent ripple");
         for(int m=0;m<4;m++) for(int g=0;g<5;g++) {

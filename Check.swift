@@ -504,6 +504,28 @@ struct Check {
                 }
             }
         }
+        let mascot = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
+        let cheek = CGPoint(x: 110,y: 147)
+        precondition(!mascot.greetCat(at: CGPoint(x: 80,y: 78)))
+        mascot.updateVersion = "pending"
+        precondition(!mascot.greetCat(at: cheek))
+        mascot.updateVersion = nil
+        mascot.page = .fight
+        precondition(!mascot.greetCat(at: cheek))
+        mascot.page = .lake
+        for i in 0..<4 {
+            mascot.time = Double(i * 2)
+            precondition(mascot.greetCat(at: cheek) && mascot.greetCat(at: cheek))
+            precondition(mascot.greetingFrame == i % 3 * 16)
+            mascot.time += 0.55
+            try render("greeting-\(i)", width: 832, height: 352) {
+                pixels(-16,-108,2) { mascot.draw(mascot.bounds) }
+            }
+            mascot.time += 1.1
+            precondition(mascot.greetingFrame == nil)
+        }
+        precondition(mascot.save.total == 0 && mascot.page == .lake)
+        print("Dock cat, three reactions, repeat taps, updates and fight exclusion passed.")
         let board = Board(frame: NSRect(x: 0, y: 0, width: 432, height: 508))
         board.save = Save()
         board.tide = .night

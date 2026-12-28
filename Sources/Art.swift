@@ -213,7 +213,90 @@ func bobber(_ x: Int, _ y: Int, _ c: Int) {
     }
 }
 
-func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil) {
+func fishingCat(_ frame: Int) {
+    sprite([".......##...##...", "......#oo###oo#..", ".....#yyyyyyyy#..",
+            ".....#yyyyyyyy#..", "....#rrrrrrrrrr#.", "...#yyyyyyyyyyyy#",
+            "....##oowwooo#...", "....#ooowwowo#...", "....#ooowwokw#...",
+            ".##..#owwwwww#...", "#oo#..#rrrrrrr##.", "#ow#.#bbbbbowwoo#",
+            ".#o##bbbbbbow###.", "..#oo#bbbbbooo#..", "...###wwww#www#.."],
+           ["#": ink, "o": 0xf9954e, "w": light, "y": gold, "r": 0xc4513e,
+            "k": frame % 23 == 22 ? light : ink, "b": 0x3686a3])
+}
+
+func dockCat(_ frame: Int, greeting: Int?) {
+    guard let greeting else {
+        pixels(34, 32, 2) { fishingCat(frame) }
+        return
+    }
+    let tick = greeting % 16, mood = greeting / 16
+    let pose = min(tick, 15 - tick)
+    let hop = [0, 1, 3, 2, 1, 0, 0, 0][pose]
+    let lift = mood == 2 ? [0, 0, 1, 2, 3, 3, 2, 2][pose] : 0
+    let wink = mood == 1 && (4...10).contains(tick)
+    let happy = mood == 0 && pose >= 2
+    let colors: [Character: Int] = ["#": ink, "o": 0xf9954e, "w": light, "r": 0xc4513e,
+        "p": 0xff8682, "b": 0x3686a3, "y": gold, "s": 0xe47942, "h": 0xff4567]
+    pixels(34, 32, 2) {
+        let wag = (tick / 2) % 3
+        pixels(0, 9, 1) {
+            let tails = [
+                [".##...", "#oo#..", "#ow#..", ".#o##.", "..#oo#", "...###"],
+                ["......", "##....", "#w#...", "#oo##.", ".##oo#", "...###"],
+                ["......", "......", "###...", "#wo##.", ".##oo#", "...###"]
+            ]
+            sprite(tails[wag], colors)
+        }
+        pixels(4, 10, 1) {
+            sprite(["..#rrrrrrr##.", ".#bbbbbowwoo#", "#bbbbbbow###.", ".#bbbbbooo#..", ".#wwww#www#.."],colors)
+        }
+        pixels(4, 3 - hop / 2, 1) {
+            sprite([".##.....##.", "#oo#####oo#", "#oooowwooo#", "#ooooooooo#",
+                    "#oowwwwwoo#", "#ppwwwwwpp#", ".#wwwwwww#.", "..#rrrrrr#."],colors)
+            for eye in [2, 8] {
+                if happy || (wink && eye == 8) {
+                    tile(eye,3,1,1,ink)
+                    tile(eye-1,4,1,1,ink)
+                    tile(eye+1,4,1,1,ink)
+                } else {
+                    tile(eye,3,1,2,ink)
+                }
+            }
+            tile(5,5,1,1,ink)
+            if happy || lift > 0 { tile(5,6,1,1,0xed6375) }
+        }
+        pixels(3, -1 - hop / 2 - lift, 1) {
+            sprite([lift > 0 ? "....######...." : "....##...##...",
+                    lift > 0 ? "...#yyyyyy#..." : "...#oo###oo#..", "..#yyyyyyyy#..",
+                    "..#yyyyyyyy#..", ".#rrrrrrrrrr#.", "#yyyyyyyyyyyy#"],colors)
+        }
+        if mood == 1 && pose > 0 {
+            let swing = [0,1,2,1,0,0,1,2][tick % 8]
+            pixels(swing,6 + (pose == 1 ? 2 : 0),1) {
+                sprite([".##..","#ww#.","#wp#.",".#o#.",".#bo#","..#bb"],colors)
+            }
+        }
+    }
+    guard pose >= 1 else { return }
+    if mood == 0 {
+        let large = (3...11).contains(tick)
+        let heart = large ? [".###.###.", "#wwh#hhh#", "#whhhhhh#", "#hhhhhhr#", ".#hhhhr#.", "..#hhr#..", "...#r#...", "....#...."] :
+            [".#.#.","#whh#","#hhh#",".#h#.","..#.."]
+        let x = 86 + (tick / 4) % 2
+        pixels(x - (large ? 9 : 5), 17 - tick / 2, 2) { sprite(heart,colors) }
+        if pose > 3 { sparkle(x+6,26,1,light); sparkle(x-13,24,2,gold) }
+    } else if mood == 1 {
+        let x = 28 - tick / 4
+        line(x,44,x-4,42,light)
+        line(x,48,x-5,49,mint)
+        if tick % 4 < 2 { sparkle(72,35,2,gold) }
+    } else {
+        sparkle(37,32-hop-lift,pose % 3 + 1,light)
+        sparkle(69,27-hop,pose % 4,gold)
+        sparkle(77,23,pose % 3,light)
+    }
+}
+
+func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil, greeting: Int? = nil, backdrop: Bool = false) {
     let sky = [
         [0x7871b4, 0xee8f92, 0xffd68b, 0xa16f90, 0x644f80, 0xd58781, 0x523e78],
         [0x369de4, 0x74d7ee, 0xffebae, 0x549baf, 0x276580, 0x36c6cc, 0x175480],
@@ -295,15 +378,9 @@ func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil) {
     line(91, tip, fx, fy - 6, 0xffdfa2)
     ring(fx, fy, 9 + frame % 5, light)
     ring(fx, fy + 1, 15 + frame % 5, sky[5])
-    bobber(fx, fy, save.activeFloat.info.tint)
-    pixels(34, 32, 2) {
-        sprite([".......##...##...", "......#oo###oo#..", ".....#yyyyyyyy#..",
-                ".....#yyyyyyyy#..", "....#rrrrrrrrrr#.", "...#yyyyyyyyyyyy#",
-                "....##oowwooo#...", "....#ooowwowo#...", "....#ooowwokw#...",
-                ".##..#owwwwww#...", "#oo#..#rrrrrrr##.", "#ow#.#bbbbbowwoo#",
-                ".#o##bbbbbbow###.", "..#oo#bbbbbooo#..", "...###wwww#www#.."],
-               ["#": ink, "o": 0xf9954e, "w": light, "y": gold, "r": 0xc4513e,
-                "k": frame % 23 == 22 ? light : ink, "b": 0x3686a3])
+    if !backdrop {
+        bobber(fx, fy, save.activeFloat.info.tint)
+        dockCat(frame, greeting: greeting)
     }
     for x in [0, 4, 8, 11, 16, 21, 186, 191, 195, 200, 205] {
         let h = x * 31 % 13 + 6

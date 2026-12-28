@@ -2,10 +2,39 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using static System.Math;
 using static View;
 
 partial class Deskpond {
+    static class DockSprites {
+        internal static readonly BitmapSource Lake=Load("Dock.png"), Cat=Load("DockCat.png");
+        internal static readonly BitmapSource[] Water=new BitmapSource[60], Poses=new BitmapSource[50];
+    }
+    double helloStart=-2;
+    int greeting=2;
+    void GreetCat() {
+        if(page!=0||available!=null||now-helloStart<.2) return;
+        helloStart=now;
+        greeting=(greeting+1)%3;
+    }
+    int DockPose() {
+        double age=now-helloStart;
+        if(age>=0&&age<1.6) return 2+16*greeting+(int)(age*10);
+        return (int)(now*5)%23==22?1:0;
+    }
+    void DrawDock(View v,int pool) {
+        var box=new Rect(16,61,424,170);
+        double sx=box.Width/208,sy=box.Height/88;
+        int frame=(int)(now*5)%20,i=20*pool+frame,k=DockPose();
+        var lake=DockSprites.Water[i]??(DockSprites.Water[i]=new CroppedBitmap(DockSprites.Lake,new Int32Rect(i%5*208,i/5*88,208,88)));
+        var cat=DockSprites.Poses[k]??(DockSprites.Poses[k]=new CroppedBitmap(DockSprites.Cat,new Int32Rect(k%10*80,k/10*56,80,56)));
+        v.D.DrawImage(lake,box);
+        v.D.DrawImage(cat,new Rect(box.X+16*sx,box.Y+8*sy,80*sx,56*sy));
+        double t=frame/5.0;
+        v.Bobber(box.X+(106+(int)(5*Sin(t*1.6)))*sx,box.Y+(73+(int)(1.6*Sin(t*4)))*sy,FloatColor);
+        if(available==null) v.Hit(box.X+34*sx,box.Y+29*sy,34*sx,33*sy,GreetCat);
+    }
     int page, tab, row, detail=-1;
     string[] pools={"Morning","Afternoon","Night"};
     string[] labels={"Lake","Journal","Tackle","Scores","Settings"};
@@ -22,11 +51,8 @@ partial class Deskpond {
         }
         if(page==0) {
             v.D.PushClip(new RectangleGeometry(new Rect(16,61,424,170),14,14));
-            v.D.DrawImage(Scenery(s.Scene),new Rect(16,61,424,170));
             int pool=Encounter.Pool(DateTime.Now.Hour);
-            v.Fish(pool*35+2,141,144,118,true);
-            v.Fish(pool*35+10,316,167,96);
-            v.Bobber(235,105,FloatColor);
+            DrawDock(v,pool);
             v.D.Pop();
             if(available!=null) {
                 v.Box(25,86,406,119,Ink,12,.97);

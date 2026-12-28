@@ -220,6 +220,7 @@ partial class Deskpond {
         if(music!=null&&musicHour!=DateTime.Now.Hour) Audio();
         AdvanceMusic(t);
         int delay=game.IsVisible&&!ended?16:tank.IsVisible||spot.IsVisible?40:350;
+        if(home.IsVisible&&page==0) {delay=Min(delay,100);home.InvalidateVisual();}
         if(clock.Interval.TotalMilliseconds!=delay) clock.Interval=TimeSpan.FromMilliseconds(delay);
         if(tank.IsVisible) {Swim(dt);tank.InvalidateVisual();}
         if(game.IsVisible&&!ended) {
