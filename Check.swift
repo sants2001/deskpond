@@ -573,20 +573,34 @@ struct Check {
             let track = try AVAudioPlayer(contentsOf:url)
             precondition(track.duration > 14 && track.numberOfChannels == 2)
         }
-        for page in [Page.landed, .escaped, .lake, .settings] {
-            board.page = page
-            precondition(Sound.theme(for:board, visible:true) == "Lake")
+        let originalTide = board.tide
+        for hour in 0..<24 {
+            let sample = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date())!
+            board.tide = Tide.at(sample)
+            let expected = (5..<12).contains(hour) ? "Morning" : (12..<18).contains(hour) ? "Afternoon" : "Night"
+            for page in [Page.landed, .escaped, .lake, .settings] {
+                board.page = page
+                precondition(Sound.theme(for:board, visible:true) == expected)
+            }
         }
+        board.tide = originalTide
         board.page = .fight
         board.fight!.mode = .chase
-        print("All four stereo themes decoded and results returned to Lake.")
+        print("All four minigame themes and 24 hours of lake routing passed.")
         let prior = board.save
         board.save = Save()
         precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
         board.save.aquariumMusic = true
         let tankSave = try JSONEncoder().encode(board.save)
         board.save = try JSONDecoder().decode(Save.self, from:tankSave)
-        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == "Lake")
+        for tide in Tide.allCases {
+            board.tide = tide
+            precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == tide.name)
+            let url = Bundle.main.url(forResource:tide.name, withExtension:"m4a")!
+            let track = try AVAudioPlayer(contentsOf:url)
+            precondition(track.duration > 45 && track.numberOfChannels == 2)
+        }
+        board.tide = originalTide
         precondition(Sound.theme(for:board, visible:true, aquariumVisible:true) == "Chase")
         precondition(Sound.theme(for:board, visible:false) == nil)
         board.save.toggleMute(.music)

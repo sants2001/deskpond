@@ -555,6 +555,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateAudio() {
+        board.tide = Tide.at(Date())
         sound.update(visible: !sleeping && lakeWindow.isVisible,
                      aquariumVisible: !sleeping && tankWindow.isVisible, board: board)
     }
@@ -578,6 +579,8 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = ProcessInfo.processInfo.systemUptime
         let dt = now - lastFrame
         lastFrame = now
+        if board.tide != Tide.at(Date()) { updateAudio() }
+        sound.advanceMusic(dt)
         if tankWindow.isVisible { tank.advance(dt) }
         if spotWindow.isVisible {
             spot.elapsed += dt
@@ -590,7 +593,6 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard lakeWindow.isVisible else { return }
         board.time += dt
-        board.tide = Tide.at(Date())
         if board.playing && board.page != .fight && board.time - resultTime > 12 {
             handle(.close)
             return

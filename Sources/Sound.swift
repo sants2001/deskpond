@@ -13,8 +13,8 @@ final class Sound {
 
     static func theme(for board: Board, visible: Bool, aquariumVisible: Bool = false) -> String? {
         guard !board.save.silent(.music) else { return nil }
-        if !visible { return aquariumVisible && board.save.aquariumMusic == true ? "Lake" : nil }
-        guard board.page == .fight, let mode = board.fight?.mode else { return "Lake" }
+        if !visible { return aquariumVisible && board.save.aquariumMusic == true ? board.tide.name : nil }
+        guard board.page == .fight, let mode = board.fight?.mode else { return board.tide.name }
         switch mode {
         case .rings: return "Rings"
         case .chase: return "Chase"
@@ -25,6 +25,20 @@ final class Sound {
 
     private var themes: [String: AVAudioPlayer] = [:]
     private var background: AVAudioPlayer?
+    private var outgoing: AVAudioPlayer?
+    private var fade: Float = 0
+    private var musicVolume: Float = 0
+
+    func advanceMusic(_ dt: Double) {
+        guard let outgoing else { return }
+        fade = min(1, fade + Float(dt) / 2)
+        outgoing.volume = musicVolume * (1 - fade)
+        background?.volume = musicVolume * fade
+        if fade == 1 {
+            outgoing.pause()
+            self.outgoing = nil
+        }
+    }
     private let effects = Dictionary(uniqueKeysWithValues: Cue.allCases.map {
         ($0, player($0.rawValue, "wav"))
     })
@@ -59,17 +73,25 @@ final class Sound {
             themes[name]?.numberOfLoops = -1
         }
         let next = name.flatMap { themes[$0] }
+        musicVolume = 0.21 * save.gain(.music)
         if next !== background {
-            background?.pause()
+            outgoing?.pause()
+            outgoing = nil
+            if let next, let background, Tide.allCases.contains(where: { themes[$0.name] === background }),
+               themes[board.tide.name] === next {
+                outgoing = background
+                fade = 0
+            } else {
+                background?.pause()
+            }
             background = next
             next?.volume = 0
         }
-        let volume = 0.21 * save.gain(.music)
         if let next, !next.isPlaying {
             next.play()
-            next.setVolume(volume, fadeDuration: 0.12)
-        } else if next?.volume != volume {
-            next?.volume = volume
+            if outgoing == nil { next.setVolume(musicVolume, fadeDuration: 0.12) }
+        } else if outgoing == nil && next?.volume != musicVolume {
+            next?.volume = musicVolume
         }
         for (cue, player) in effects {
             if !visible || save.silent(.effects) { player?.stop() }

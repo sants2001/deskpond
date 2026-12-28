@@ -102,7 +102,7 @@ partial class Deskpond {
         Require(mix.Silent(false)&&mix.Level(false)==92&&mix.Gain(true)==.4,"Independent music and effects");
         mix.ToggleMute(false);mix.SetVolume(true,0);
         Require(!mix.Silent(false)&&mix.Level(false)==92&&mix.Silent(true),"Unmute and zero volume");
-        Require(!s.NoMusic&&File.Exists(Asset("Lake.m4a")),"Default game music");
+        Require(!s.NoMusic&&TideThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Three lake themes");
         Require(GameThemes.SequenceEqual(new[]{"Rings","Chase","Bubbles","Dial"})&&
             GameThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Four minigame themes");
         Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");
@@ -154,7 +154,7 @@ partial class Deskpond {
         Start(0);r.Age=r.Beat;r.Attempt=4;r.Score=400;
         Capture(game,"Rings");Tap(r.Target);r.Pause=.001;now=-1;Tick();
         Require(ended&&s.Coins>0&&s.Book.Count==1,"Packaged catch, payout and journal");
-        Require(Theme()=="Lake","Results music");
+        Require(Theme(12)=="Afternoon","Results music");
         Capture(game,"Catch");
         s.Coins=50000;
         for(int i=0;i<23;i++) if(!s.Equip(i)) throw new Exception("Shop "+i);
@@ -189,18 +189,19 @@ partial class Deskpond {
         Close();ToggleTank();ResizeTank(560);Interact(true);
         Require(Theme()==null,"Aquarium silent by default");
         ToggleAquariumMusic();
-        Require(Theme()=="Lake"&&Save.Load().AquariumMusic,"Aquarium music and persistence");
+        Require(Enumerable.Range(0,24).All(h=>Theme(h)==(h<5||h>=18?"Night":h<12?"Morning":"Afternoon"))
+            &&Save.Load().AquariumMusic,"Aquarium music by local hour and persistence");
         s.NoMusic=true;
         Require(Theme()==null,"Aquarium respects mute");
         s.NoMusic=false;
         Start(1,0);
         Require(Theme()=="Chase","Minigame takes priority");
         Close();
-        Require(Theme()=="Lake","Lake returns to aquarium");
+        Require(Theme(5)=="Morning","Lake returns to aquarium");
         ToggleTank();
         Require(Theme()==null,"Hidden aquarium is silent");
         ToggleTank();
-        Require(Theme()=="Lake","Reopening tank restores music");
+        Require(Theme(18)=="Night","Reopening tank restores music");
         ToggleAquariumMusic();
         Require(Theme()==null,"Aquarium music off");
         Interact(true);

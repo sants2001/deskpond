@@ -23,6 +23,11 @@ partial class Deskpond {
     int lastMode=-1,earned;
     bool ended,testing;
     static readonly string[] GameThemes={"Rings","Chase","Bubbles","Dial"};
+    static readonly string[] TideThemes={"Morning","Afternoon","Night"};
+    static string TideTheme(int hour)=>TideThemes[Encounter.Pool(hour)];
+    MediaPlayer outgoing;
+    double fadeStart;
+    int musicHour=-1;
     readonly Dictionary<string,MediaPlayer> themes=new Dictionary<string,MediaPlayer>();
     MediaPlayer music,fx=new MediaPlayer(),wind=new MediaPlayer();
     bool winding;
@@ -123,15 +128,24 @@ partial class Deskpond {
         s.Write();
         Audio();
     }
-    string Theme() {
+    string Theme(int hour=-1) {
         if(s.Silent(true)) return null;
-        if(!home.IsVisible&&!game.IsVisible) return tank.IsVisible&&s.AquariumMusic?"Lake":null;
+        string tide=TideTheme(hour<0?DateTime.Now.Hour:hour);
+        if(!home.IsVisible&&!game.IsVisible) return tank.IsVisible&&s.AquariumMusic?tide:null;
         if(game.IsVisible&&!ended) return GameThemes[r.Mode];
-        return "Lake";
+        return tide;
+    }
+    void AdvanceMusic(double time) {
+        if(outgoing==null) return;
+        double mix=Min(1,(time-fadeStart)/2),gain=.19*s.Gain(true);
+        outgoing.Volume=gain*(1-mix);
+        music.Volume=gain*mix;
+        if(mix>=1) {outgoing.Pause();outgoing=null;}
     }
     void Audio() {
         if(testing) return;
-        var name=Theme();
+        musicHour=DateTime.Now.Hour;
+        var name=Theme(musicHour);
         MediaPlayer song=null;
         if(name!=null&&!themes.TryGetValue(name,out song)) {
             song=new MediaPlayer();
@@ -139,14 +153,20 @@ partial class Deskpond {
             song.MediaEnded+=(a,b)=>{song.Position=TimeSpan.Zero;if(music==song) song.Play();};
             themes[name]=song;
         }
-        if(song!=null) song.Volume=.19*s.Gain(true);
         wind.Volume=.16*s.Gain(false);
         fx.Volume=.44*s.Gain(false);
         if(music!=song) {
-            music?.Pause();
+            outgoing?.Pause();
+            outgoing=null;
+            if(song!=null&&music!=null&&TideThemes.Contains(name)&&TideThemes.Any(t=>themes.TryGetValue(t,out var p)&&p==music)) {
+                outgoing=music;
+                fadeStart=now;
+                song.Volume=0;
+            } else music?.Pause();
             music=song;
             music?.Play();
         }
+        if(music!=null&&outgoing==null) music.Volume=.19*s.Gain(true);
         if(!game.IsVisible||s.Silent(false)) {wind.Stop();winding=false;}
         if((!home.IsVisible&&!game.IsVisible)||s.Silent(false)) fx.Stop();
     }
@@ -197,6 +217,8 @@ partial class Deskpond {
     }
     void Tick() {
         double t=watch.Elapsed.TotalSeconds,dt=Min(.1,t-now);now=t;
+        if(music!=null&&musicHour!=DateTime.Now.Hour) Audio();
+        AdvanceMusic(t);
         int delay=game.IsVisible&&!ended?16:tank.IsVisible||spot.IsVisible?40:350;
         if(clock.Interval.TotalMilliseconds!=delay) clock.Interval=TimeSpan.FromMilliseconds(delay);
         if(tank.IsVisible) {Swim(dt);tank.InvalidateVisual();}
