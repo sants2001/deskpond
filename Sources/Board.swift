@@ -40,6 +40,8 @@ final class Board: NSView {
     var held = false
     var started = false
     var notice = ""
+    var firstRippleAt: Date?
+    var rippleVisible = false
     var onAction: (Action) -> Void = { _ in }
     var buttons: [(NSRect, Action)] = []
     var time = 0.0
@@ -193,10 +195,16 @@ final class Board: NSView {
         label(tide.name + " pool", 24, 248, 22)
         tile(397 - status.count * 9 - 13, 257, 8, 8, active ? mint : gold)
         label(status, 408, 251, 15, active ? mint : gold, .right)
-        let heading = first ? "Click a ripple to hook a fish." : "\(save.book.count) / \(Species.count) found    \(save.total) caught"
+        let intro: String
+        if rippleVisible { intro = "Click the ripple on your desktop!" }
+        else if active, let firstRippleAt {
+            let seconds = max(1, Int(ceil(firstRippleAt.timeIntervalSinceNow)))
+            intro = "Your first ripple in \(seconds)s"
+        } else { intro = "Click a ripple to hook a fish." }
+        let heading = first ? intro : "\(save.book.count) / \(Species.count) found    \(save.total) caught"
         label(heading, 24, 290, 16, light)
         if first {
-            label("Follow the prompt to reel it in.", 24, 316, 14, muted, bold: false)
+            label("Reopen from the bobber in your menu bar.", 24, 317, 14, muted, bold: false)
         } else {
             let player = save.currentRank
             label("Rank \(player.rank)", 24, 318, 14, gold)
@@ -208,7 +216,7 @@ final class Board: NSView {
         if save.paused {
             button("Resume ripples", 24, 368, 384, 48, .pause, mint, 17)
         } else if first {
-            button("Show my first ripple", 24, 368, 384, 48, .first, mint, 17)
+            button(rippleVisible ? "Cast now" : "Show ripple now", 24, 368, 384, 48, .first, mint, 17)
         } else {
             button("Aquarium", 24, 368, 126, 48, .aquarium, mint, 15)
             button("Choose fish", 156, 368, 130, 48, .page(.lineup), slate, 14)

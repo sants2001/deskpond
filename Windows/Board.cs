@@ -72,7 +72,7 @@ partial class Deskpond {
         v.Box(0,0,456,530,Panel,16);
         v.Text("D E S K P O N D",20,13,21,Gold);
         v.Text(s.Coins+" coins",380,17,16,Gold,2);
-        v.Button("×",402,11,36,34,Close,Blue,21);
+        v.Button("×",402,11,36,34,DismissHome,Blue,21);
         for(int i=0;i<labels.Length;i++) {
             int id=i;
             v.Button(labels[i],14+86*i,474,82,39,()=>Open(id),page==i?Gold:Blue);
@@ -91,8 +91,17 @@ partial class Deskpond {
             }
             v.Text(pools[pool]+" pool",20,244,22);
             v.Text(s.Book.Select(c=>c.Id).Distinct().Count()+" / 105 found",435,250,15,Mint,2);
-            v.Text("Rank "+s.Rank+"    "+s.Mission,20,281,15,Soft);
-            v.Button("Show a ripple",16,321,205,46,Surface,Mint,17);
+            if(s.Book.Count==0) {
+                string hint=spot.IsVisible?"Click the ripple on your desktop!":
+                    s.Paused?"Ripples paused":!s.Allowed(DateTime.Now)?"Quiet hours":
+                    s.NeedsFirstRipple&&next-now<=8?"Your first ripple in "+Max(1,(int)Ceiling(next-now))+"s":"Click a ripple to hook a fish.";
+                v.Text(hint,20,275,16);
+                v.Text("Reopen from the bobber in your system tray.",20,296,14,Soft);
+            } else {
+                v.Text("Rank "+s.Rank+"    "+s.Mission,20,281,15,Soft);
+            }
+            v.Button(s.Paused?"Resume ripples":spot.IsVisible?"Cast now":s.Book.Count==0?"Show ripple now":"Show a ripple",
+                16,321,205,46,()=>{if(s.Paused) Pause();else if(spot.IsVisible) Start(RandomGame());else Surface();},Mint,17);
             v.Button(tank.IsVisible?"Hide Aquarium":"Show Aquarium",231,321,209,46,()=>{ToggleTank();Close();});
             v.Text("PRACTICE",19,380,12,Mint);
             for(int i=0;i<4;i++) { int mode=i; v.Button(Encounter.Games[i],16+i*107,404,102,43,()=>Start(mode,0),Blue,13); }

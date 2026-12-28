@@ -53,7 +53,7 @@ After that, direct downloads check about once a day. Choose **Update & Restart**
 
 ## Your first catch
 
-1. Choose **Show my first ripple** on Mac or **Show a ripple** on Windows. Close the game panel to wait for random ripples in the background.
+1. On the first launch, a ripple appears beside the Lake panel after about 8 seconds. Choose **Show ripple now** to skip the wait. Reopen Deskpond from the bobber in the Mac menu bar or Windows system tray.
 2. Click a ripple and follow the prompt. Track the fish, match the rings, pop bubbles, or stop the reel’s arrow on gold. Each round is worth up to 500 points.
 3. Check **Journal** for your catch history, record lengths and creature facts. Spend coins in **Tackle** on rods, floats and aquarium scenery. A perfect round doubles the fish payout before rank rewards.
 

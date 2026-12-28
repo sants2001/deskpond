@@ -467,7 +467,20 @@ struct Check {
         precondition(save.coins == coins - 360 && save.rod == 2)
         let restored = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(save))
         precondition(restored.total == save.total && restored.rod == 2 && restored.coins == save.coins)
-        precondition(Save().pace == 1)
+        var fresh = Save()
+        precondition(fresh.pace == 1 && fresh.firstRippleDelay(at: Date()) == 8)
+        fresh.paused = true
+        precondition(fresh.firstRippleDelay(at: Date()) == nil)
+        fresh.paused = false
+        fresh.quiet = true
+        let weekday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 10))!
+        precondition(fresh.firstRippleDelay(at: weekday) == nil)
+        fresh.quiet = false
+        fresh.firstRippleShown = true
+        let shown = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(fresh))
+        precondition(shown.firstRippleDelay(at: Date()) == nil && shown.total == 0)
+        precondition(restored.total > 0 && restored.firstRippleDelay(at: Date()) == nil)
+        print("First ripple, pause, quiet hours, persistence and returning players passed.")
         let windows: [ClosedRange<Double>] = [300...900, 900...1800, 1800...3600]
         precondition(Save.rates.map(\.seconds) == windows)
         for (index, window) in windows.enumerated() {
@@ -523,6 +536,12 @@ struct Check {
             }
         }
         let mascot = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
+        mascot.firstRippleAt = Date().addingTimeInterval(8)
+        try render("first-ripple", width:432, height:508) { mascot.draw(mascot.bounds) }
+        mascot.firstRippleAt = nil
+        mascot.rippleVisible = true
+        try render("first-cast", width:432, height:508) { mascot.draw(mascot.bounds) }
+        mascot.rippleVisible = false
         let cheek = CGPoint(x: 110,y: 147)
         precondition(!mascot.greetCat(at: CGPoint(x: 80,y: 78)))
         mascot.updateVersion = "pending"

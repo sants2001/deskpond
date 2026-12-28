@@ -57,7 +57,7 @@ partial class Deskpond {
         foreach(var v in new[]{corner,home,game}) RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.NearestNeighbor);
         corner.Paint=DrawCorner;
         home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
-        home.Dismiss=Close; game.Dismiss=Close; spot.Dismiss=Close;
+        home.Dismiss=DismissHome; game.Dismiss=Close; spot.Dismiss=Close;
         tank.Dismiss=()=>Interact(false);
         tank.IsVisibleChanged+=(sender,e)=>Audio();
         home.Move=DragVolume;
@@ -78,7 +78,7 @@ partial class Deskpond {
         tray.ContextMenuStrip.Opening+=(a,e)=>{Menu(); e.Cancel=false;};
         Menu();
         clock.Tick+=(a,b)=>Tick();
-        Schedule(); Open();
+        Open();
         if(!test) {if(!storeBuild) CleanUpdate();clock.Start();StartUpdates();}
     }
     void Exit() {
@@ -172,7 +172,16 @@ partial class Deskpond {
         if(!game.IsVisible||s.Silent(false)) {wind.Stop();winding=false;}
         if((!home.IsVisible&&!game.IsVisible)||s.Silent(false)) fx.Stop();
     }
-    void Schedule()=>next=now+s.Delay(Encounter.Rng.NextDouble());
+    void Schedule() {
+        int intro=s.FirstRippleDelay(DateTime.Now);
+        next=now+(intro>0?intro:s.Delay(Encounter.Rng.NextDouble()));
+    }
+    void DismissHome() {
+        if(page==0&&(s.NeedsFirstRipple||spot.IsVisible)) {
+            home.Shell.Hide();
+            Audio();
+        } else Close();
+    }
     void Close() {
         if(corner.IsVisible) corner.Shell.Hide();
         cornerCycle=null;
@@ -185,6 +194,9 @@ partial class Deskpond {
     }
     void Surface() {
         Close();
+        ShowRipple();
+    }
+    void ShowRipple() {
         var a=SystemParameters.WorkArea;
         var mouse=Forms.Control.MousePosition;
         var dpi=VisualTreeHelper.GetDpi(home);
@@ -193,8 +205,15 @@ partial class Deskpond {
             double y=a.Top+Encounter.Rng.NextDouble()*Max(0,a.Height-74);
             var rect=new Rect(x-16,y-16,180,106);
             if(rect.Contains(new Point(mouse.X/dpi.DpiScaleX,mouse.Y/dpi.DpiScaleY))) continue;
+            if(home.IsVisible&&rect.IntersectsWith(new Rect(home.Shell.Left,home.Shell.Top,home.Shell.Width,home.Shell.Height))) continue;
             if(tank.IsVisible&&rect.IntersectsWith(new Rect(tank.Shell.Left,tank.Shell.Top,tank.Shell.Width,tank.Shell.Height))) continue;
-            spot.Show(x,y); expires=now+25; return;
+            spot.Show(x,y);
+            if(s.NeedsFirstRipple) {
+                s.FirstRippleShown=true;
+                s.Write();
+                Schedule();
+            }
+            expires=now+25; return;
         }
         Schedule();
     }
@@ -255,8 +274,11 @@ partial class Deskpond {
             game.InvalidateVisual();
         } else if(spot.IsVisible) {
             if(now>=expires) spot.Shell.Hide(); else spot.InvalidateVisual();
-        } else if(now>=next&&!game.IsVisible&&!home.IsVisible) {
-            if(s.Allowed(DateTime.Now)) Surface();else Schedule();
+        } else if(now>=next&&!game.IsVisible) {
+            if(home.IsVisible&&!(page==0&&s.NeedsFirstRipple)) return;
+            if(!s.Allowed(DateTime.Now)) Schedule();
+            else if(home.IsVisible) ShowRipple();
+            else Surface();
         }
     }
     void Ripple() {

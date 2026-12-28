@@ -163,6 +163,13 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if board.save.total == 0 {
             openLake()
+        } else {
+            status.length = NSStatusItem.variableLength
+            status.button?.title = " Deskpond"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                self?.status.button?.title = ""
+                self?.status.length = NSStatusItem.squareLength
+            }
         }
         if CommandLine.arguments.contains("--aquarium") { toggleTank() }
         if CommandLine.arguments.contains("--practice") { practice(.rings) } else { schedule() }
@@ -269,16 +276,22 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func schedule() {
         alarm?.invalidate()
+        board.firstRippleAt = nil
         guard !sleeping && !board.save.paused else { return }
-        let delay = board.save.waitTime()
+        let intro = board.save.firstRippleDelay(at: Date())
+        if intro != nil && lakeWindow.isVisible && board.page != .lake { return }
+        let delay = intro ?? board.save.waitTime()
         alarm = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             guard let self else { return }
+            self.board.firstRippleAt = nil
+            if intro != nil && self.lakeWindow.isVisible && self.board.page != .lake { return }
             if self.board.save.allows(Date()) && !self.board.playing {
                 self.surface()
             } else {
                 self.schedule()
             }
         }
+        if intro != nil { board.firstRippleAt = alarm?.fireDate }
     }
 
     func surface() {
@@ -295,12 +308,18 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         spotWindow.setFrameOrigin(origin)
         spotWindow.alphaValue = 0.1
         spotWindow.orderFrontRegardless()
+        board.rippleVisible = true
+        if board.save.needsFirstRipple {
+            board.save.firstRippleShown = true
+            board.save.persist()
+        }
         schedule()
         updateFrames()
     }
 
     func hideSpot() {
         spotWindow.orderOut(nil)
+        board.rippleVisible = false
         updateFrames()
     }
 
@@ -457,6 +476,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .postponeUpdate:
             updates.later()
         case .close, .first:
+            if case .first = action, spotWindow.isVisible { cast(); return }
             let cancel = board.page == .fight
             board.page = .lake
             board.held = false
@@ -594,6 +614,9 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             } catch { board.notice = "Check Login Items in System Settings." }
             board.login = service.status
+        }
+        if board.page == .lake && board.save.needsFirstRipple && alarm?.isValid != true && !board.save.paused {
+            schedule()
         }
         updateFrames()
     }

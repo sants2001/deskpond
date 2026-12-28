@@ -441,6 +441,11 @@ struct Save: Codable {
     var paused = false
     var quiet = false
     var pace = 1
+    var firstRippleShown: Bool?
+    var needsFirstRipple: Bool { book.isEmpty && firstRippleShown != true }
+    func firstRippleDelay(at date: Date) -> TimeInterval? {
+        needsFirstRipple && allows(date) ? 8 : nil
+    }
     var total: Int { book.values.reduce(0) { $0 + $1.number } }
 
     static let rates: [(label: String, window: String, seconds: ClosedRange<Double>)] = [

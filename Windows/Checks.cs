@@ -135,7 +135,22 @@ partial class Deskpond {
             Capture(home,"DockGreeting"+i);
         }
         now=savedTime;helloStart=-2;
+        var weekday=new DateTime(2026,12,28,10,0,0);
+        Require(s.FirstRippleDelay(weekday)==8&&next==8,"First ripple starts in eight seconds");
+        Require(new Save{Paused=true}.FirstRippleDelay(weekday)==0&&new Save{Quiet=true}.FirstRippleDelay(weekday)==0,"No fast ripple when paused or quiet");
+        DismissHome();
+        Require(!home.IsVisible&&next==8,"Closing Lake keeps the first countdown");
+        Open();
+        next=0;
+        Tick();
+        Require(spot.IsVisible&&home.IsVisible&&s.FirstRippleShown&&next-now>=900,"First ripple alongside the Lake, then normal pace");
+        Require(Save.Load().FirstRippleShown&&!Save.Load().NeedsFirstRipple,"First ripple shown once across launches");
+        Capture(home,"FirstCast");
+        DismissHome();
+        Require(spot.IsVisible&&!home.IsVisible,"Closing Lake keeps first ripple");
+        Open();
         Surface();Capture(spot,"Ripple");
+        Require(next-now>=900,"Manual ripple uses normal delay afterward");
         Require(spot.IsVisible&&!home.IsVisible,"Desktop ripple");
         Require(Theme()==null,"Silent ripple");
         for(int m=0;m<4;m++) for(int g=0;g<5;g++) {
