@@ -12,7 +12,7 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 
 | Play for free | Requirements |
 | --- | --- |
-| [Download for Mac](https://deskpond.app/download/mac) | macOS 13 or later, Intel or Apple silicon |
+| [Download for Mac · DMG](https://deskpond.app/download/mac) | macOS 13 or later, Intel or Apple silicon |
 | [Get it on the Microsoft Store](https://apps.microsoft.com/detail/9NNHT70FHDG8) | Windows 10 or 11, x64 |
 
 Free · Single player · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
@@ -21,7 +21,7 @@ Free · Single player · [Release notes and checksums](https://github.com/sants2
 
 **First launch** · Watch for a ripple beside the Lake after about eight seconds. Click it to fish. The bobber in your Mac menu bar or Windows system tray brings Deskpond back whenever you want.
 
-**Mac** · Unzip the signed, notarized app and drag it to Applications. Quit any older copy first.
+**Mac** · Quit any older copy. Open the signed, notarized disk image, drag Deskpond to Applications, then eject the disk image. Launch Deskpond from Applications.
 
 **Windows** · The Microsoft Store handles installation and updates. Prefer a standalone copy? [Windows ZIP and installation help](https://deskpond.app/support#windows-zip).
 
