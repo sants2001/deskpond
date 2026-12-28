@@ -130,7 +130,7 @@ struct Check {
             precondition(using(.tempo).beat == normal.beat * 1.25)
             precondition(using(.trawler).radius == normal.radius + 14)
             precondition(abs(using(.foam).lifetime - normal.lifetime - 0.34) < 0.0001)
-            precondition(using(.foam).bubbleValue(at: 0.4) == 100 && normal.bubbleValue(at: 0.4) < 100)
+            precondition(using(.foam).bubbleValue(at: 0.48) == 100 && normal.bubbleValue(at: 0.40) < 100)
             var game = using(.bounty)
             game.mode = .rings
             game.hits = 5
@@ -279,7 +279,7 @@ struct Check {
                     if mode.timing { for _ in 0..<300 { demo.tick(0.1, held: false) } }
                     precondition(demo.misses == 0)
                     for _ in 0..<Fight.attempts {
-                        demo.elapsed = mode.timing ? demo.beat : 0.27
+                        demo.elapsed = mode.timing ? demo.beat : 0.38
                         demo.tap(at: demo.tapTarget)
                         demo.tap(at: demo.tapTarget)
                         for _ in 0..<6 { demo.tick(0.1, held: false) }
@@ -292,7 +292,7 @@ struct Check {
                         edge.tap(at: CGPoint(x: seen.x, y: seen.y + edge.bubbleHitRadius - 0.01), displayedBubble: seen)
                         precondition(edge.hits == 1)
                         edge.tick(0.4, held: false)
-                        precondition(edge.bubbleValue(at: 0.35) > edge.bubbleValue(at: 0.48))
+                        precondition(edge.bubbleValue(at: 0.38) == 100 && edge.bubbleValue(at: 0.40) < 100)
                         precondition(edge.bubbleValue(at: 0.48) > edge.bubbleValue(at: 0.60))
                         let out = CGPoint(x: edge.tapTarget.x + edge.bubbleHitRadius + 0.01, y: edge.tapTarget.y)
                         edge.tap(at: out)

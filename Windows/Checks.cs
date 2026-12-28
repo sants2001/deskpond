@@ -54,6 +54,18 @@ partial class Deskpond {
         using(var stream=File.Create(name+".png")) png.Save(stream);
     }
     static void TimingChecks() {
+        for(int tier=0;tier<5;tier++) foreach(int rod in new[]{0,8}) {
+            var bubbles=new Encounter(new Save{Rod=rod},2,tier){Started=true};
+            double perfect=rod==8?.48:.38;
+            bubbles.Age=perfect+.02;
+            if(bubbles.PopValue>=100) throw new Exception("Late bubble");
+            for(int i=0;i<5;i++) {
+                bubbles.Age=perfect;
+                bubbles.Tap(bubbles.Target);
+                bubbles.Tick(.35);
+            }
+            if(bubbles.Score!=500) throw new Exception("Perfect bubbles");
+        }
         foreach(int mode in new[]{0,3}) foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
             var round=new Encounter(new Save{Rod=rod},mode,tier){Size=1};
             for(int spin=0;spin<5;spin++) {

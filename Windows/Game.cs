@@ -191,7 +191,8 @@ class Encounter {
     }
     public Encounter Snapshot()=>(Encounter)MemberwiseClone();
     public bool OnFish=>Held&&(Target-Lure).Length<=Radius;
-    public int PopValue=>(int)RoundAway(100-70*Max(0,Min(1,(Age-.30-.025*Foam)/(Life-.30-.025*Foam))));
+    double PerfectPop=>.38+.025*Foam;
+    public int PopValue=>(int)RoundAway(100-70*Max(0,Min(1,(Age-PerfectPop)/(Life-PerfectPop))));
     static double RoundAway(double n)=>Floor(n+.5);
     void Award(int n,string label) {
         Message=(n==100?"Perfect":n==0?"Miss":label)+"   +"+n;

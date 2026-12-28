@@ -665,7 +665,7 @@ struct Fight {
     var won: Bool { finished && points >= threshold }
 
     func bubbleValue(at age: Double) -> Int {
-        let perfect = 0.30 + bubbleAssist * 0.025
+        let perfect = 0.38 + bubbleAssist * 0.025
         let fraction = min(1, max(0, (age - perfect) / (lifetime - perfect)))
         return Int((100 - 70 * fraction).rounded())
     }
