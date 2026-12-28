@@ -288,16 +288,6 @@ struct CatchLift {
     }
 }
 
-private func wavePaw(_ swing: Int, _ colors: [Character:Int]) {
-    pixels(-1,12,1) { sprite([".###...","#wooo#.",".#####."],colors) }
-    pixels(0,8,1) {
-        sprite([".##....","#bb#...",".#bb##.","..#bbbb","...#bbb"],colors)
-    }
-    pixels(swing-3,4+abs(swing),1) {
-        sprite([".###.","#www#","#www#","#wwo#",".###."],colors)
-    }
-}
-
 private struct CatReaction {
     let tick: Int
     let won: Bool
@@ -321,9 +311,7 @@ private struct CatReaction {
             "p":0xff8285,"b":0x3686a3,"y":gold,"s":0xe47942,"h":0xf54160,"a":0x52ccfc]
         if hop > 0 { oval(54,62,9-hop,1,0x693b43) }
         pixels(34,32-hop*2,2) {
-            let cheering = happy && tick < 19
             pixels(0,8,1) {
-                if cheering { return }
                 if droop {
                     sprite([".......",".......",".......",".......","###....","#wooo#.",".####.."],colors)
                 } else {
@@ -369,7 +357,6 @@ private struct CatReaction {
                 pixels(2,6,1) { sprite([".#o#","#sp#","#s#.",".#.."],colors) }
                 pixels(13,6,1) { sprite(["#o#.","#ps#",".#s#","..#."],colors) }
             }
-            if cheering { wavePaw(hop > 2 ? 0 : 1,colors) }
         }
         if happy && (8..<20).contains(tick) {
             let large = (10...17).contains(tick)
@@ -401,10 +388,8 @@ func dockCat(_ frame: Int, greeting: Int?) {
     let colors: [Character: Int] = ["#": ink, "o": 0xf9954e, "w": light, "r": 0xc4513e,
         "p": 0xff8682, "b": 0x3686a3, "y": gold, "s": 0xe47942, "h": 0xff4567]
     pixels(34, 32, 2) {
-        let waving = mood == 1 && pose > 0
         let wag = (tick / 2) % 3
         pixels(0, 9, 1) {
-            if waving { return }
             let tails = [
                 [".##...", "#oo#..", "#ow#..", ".#o##.", "..#oo#", "...###"],
                 ["......", "##....", "#w#...", "#oo##.", ".##oo#", "...###"],
@@ -419,7 +404,9 @@ func dockCat(_ frame: Int, greeting: Int?) {
             sprite([".##.....##.", "#oo#####oo#", "#oooowwooo#", "#ooooooooo#",
                     "#oowwwwwoo#", "#ppwwwwwpp#", ".#wwwwwww#.", "..#rrrrrr#."],colors)
             for eye in [2, 8] {
-                if happy || (wink && eye == 8) {
+                if wink && eye == 8 {
+                    tile(eye-1,4,3,1,ink)
+                } else if happy {
                     tile(eye,3,1,1,ink)
                     tile(eye-1,4,1,1,ink)
                     tile(eye+1,4,1,1,ink)
@@ -435,7 +422,6 @@ func dockCat(_ frame: Int, greeting: Int?) {
                     lift > 0 ? "...#yyyyyy#..." : "...#oo###oo#..", "..#yyyyyyyy#..",
                     "..#yyyyyyyy#..", ".#rrrrrrrrrr#.", "#yyyyyyyyyyyy#"],colors)
         }
-        if waving { wavePaw([1,1,0,-1,-1,0,1,1][tick % 8],colors) }
     }
     guard pose >= 1 else { return }
     if mood == 0 {
@@ -446,10 +432,10 @@ func dockCat(_ frame: Int, greeting: Int?) {
         pixels(x - (large ? 9 : 5), 17 - tick / 2, 2) { sprite(heart,colors) }
         if pose > 3 { sparkle(x+6,26,1,light); sparkle(x-13,24,2,gold) }
     } else if mood == 1 {
-        let x = 28 - tick / 4
-        line(x-5,43,x-9,41,light)
-        line(x-5,47,x-10,48,mint)
-        if tick % 4 < 2 { sparkle(72,35,2,gold) }
+        if wink {
+            let r = [1,2,3,3,2,1,0][tick-4]
+            sparkle(68+(tick-4)/2,42-(tick-4),r,gold)
+        }
     } else {
         sparkle(37,32-hop-lift,pose % 3 + 1,light)
         sparkle(69,27-hop,pose % 4,gold)
