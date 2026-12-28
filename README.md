@@ -10,27 +10,33 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 
 <img src="Media/aquarium.gif" width="740" alt="A clownfish ducks behind a shipwreck and reappears while a turtle and a whale shark swim past.">
 
-| Download | Requirements | Build |
-| --- | --- | --- |
-| [Mac · Universal](https://deskpond.app/download/mac) | Intel or Apple silicon, macOS 13+ | Signed and notarized |
-| [Windows · x64 preview](https://deskpond.app/download/windows) | 64-bit Windows 10 or 11 with .NET Framework 4.8 or newer | Unsigned preview |
+| Play for free | Requirements |
+| --- | --- |
+| [Download for Mac](https://deskpond.app/download/mac) | macOS 13 or later, Intel or Apple silicon |
+| [Get it on the Microsoft Store](https://apps.microsoft.com/detail/9NNHT70FHDG8) | Windows 10 or 11, x64 |
 
 Free · Single player · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
 </div>
 
-**Mac** · The universal download is signed with Developer ID and notarized by Apple. Quit any older copy, unzip Deskpond, then drag it to Applications. Find the bobber in the menu bar.
+**First launch** · Watch for a ripple beside the Lake after about eight seconds. Click it to fish. The bobber in your Mac menu bar or Windows system tray brings Deskpond back whenever you want.
 
-**Windows** · The preview is unsigned and may trigger a SmartScreen warning. Keep your security settings enabled. Extract the whole ZIP and keep the Assets folder beside `Deskpond.exe`. Left-click the tray icon to reopen the game. Right-click for practice, aquarium controls or Quit.
+**Mac** · Unzip the signed, notarized app and drag it to Applications. Quit any older copy first.
 
-Both versions share 105 creatures, four games, five rarity tiers and the same animation cycles. Windows has its own interface. [Windows test results](https://github.com/sants2001/deskpond/actions/runs/52009189730) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
+**Windows** · The Microsoft Store handles installation and updates. Prefer a standalone copy? [Windows ZIP and installation help](https://deskpond.app/support#windows-zip).
+
+## What's new in [1.13.3](https://github.com/sants2001/deskpond/releases/tag/v1.13.3)
+
+- Tap the cat on the dock for a wink, a heart or a hat toss. Watch the upper right during a cast to see how your fishing buddy takes a win or an empty hook.
+- Morning, afternoon and night have their own music, as does each of the four minigames. Set music and effects separately, or turn on **Aquarium Music** while you work.
+- Ring Timing gets smaller and faster with each hit. Bubble Pop gives you an extra 80 milliseconds to score a perfect pop.
 
 <details>
-<summary><strong>See the Windows preview</strong></summary>
+<summary><strong>See Deskpond on Windows</strong></summary>
 
 <p align="center">
-  <img src="Media/windows-lake.png" width="45%" alt="Deskpond home on Windows with the afternoon pool, practice buttons and journal.">
-  <img src="Media/windows-reel.png" width="48%" alt="Gold Dial running on Windows.">
+  <img src="Media/windows-lake.png" width="45%" alt="First cast on Windows with the fishing cat and four practice games.">
+  <img src="Media/windows-reel.png" width="48%" alt="Gold Dial on Windows with a white target line on the reel.">
 </p>
 
 </details>
@@ -45,16 +51,18 @@ Both versions share 105 creatures, four games, five rarity tiers and the same an
 
 ## Updating Deskpond
 
-**On 1.13.1 or earlier?** [Download 1.13.2 or later](https://deskpond.app/#download) once. Quit Deskpond, then replace the Mac app in a writable Applications folder or extract the full Windows ZIP into a new folder you own. Your catches, gear and aquarium stay with the same computer and user account.
+**Microsoft Store** · Updates come through the Store. Its release schedule can differ from the direct downloads.
 
-After that, direct downloads check about once a day. Choose **Update & Restart** in the Lake panel to install the next release. Deskpond checks the signed release details and downloaded file before replacing the app. Finish any active cast first. **Remind me later** waits a day. The menu bar or tray has **Check for Updates** and **Check Automatically**. Microsoft Store packages leave updates to Microsoft.
+**Direct downloads from 1.13.2 onward** · Deskpond checks about once a day. Finish your cast, then choose **Update & Restart** in the Lake panel. Deskpond verifies the signed release details and the download before replacing the app. **Remind me later** waits a day. Find **Check for Updates** and **Check Automatically** in the menu bar or tray.
+
+**On 1.13.1 or earlier?** Quit Deskpond and manually replace the [Mac app](https://deskpond.app/download/mac) or extract the full [Windows ZIP](https://deskpond.app/support#windows-zip) into a new folder you own. Your catches, gear and aquarium stay with the same computer and user account.
 
 [Update and recovery help](https://deskpond.app/support#updates)
 
 ## Your first catch
 
-1. On the first launch, a ripple appears beside the Lake panel after about 8 seconds. Choose **Show ripple now** to skip the wait. Reopen Deskpond from the bobber in the Mac menu bar or Windows system tray.
-2. Click a ripple and follow the prompt. Track the fish, match the rings, pop bubbles, or stop the reel’s arrow on gold. Each round is worth up to 500 points.
+1. Choose **Show ripple now** to skip the first wait, or **Cast now** while the ripple is visible.
+2. Follow the prompt. Track the fish, match the rings, pop bubbles or stop the reel’s arrow on the white line. Each round is worth up to 500 points.
 3. Check **Journal** for your catch history, record lengths and creature facts. Spend coins in **Tackle** on rods, floats and aquarium scenery. A perfect round doubles the fish payout before rank rewards.
 
 <p align="center">
@@ -64,7 +72,7 @@ After that, direct downloads check about once a day. Choose **Update & Restart**
 
 **Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. In **Settings → Frequency**, choose a random wait of 5 to 15 minutes, 15 to 30 minutes (default), or 30 to 60 minutes.
 
-**Try the new reel** in **Practice → Gold Dial**. Tap when the arrow crosses the white center line for a Perfect (100). Light gold earns Great (85), outer gold earns Okay (55), and a tap outside scores zero. Each hit tightens the target and speeds up the next spin.
+**Ring Timing and Gold Dial** · Aim for the white center line for Perfect (100). The lighter band earns Great (85), the outer band earns Okay (55) and a tap outside scores zero. Each hit tightens the target and speeds up the next one.
 
 <p align="center">
   <img src="Media/reel.png" width="540" alt="Gold Dial with a cork rod, a turning crank and a red bobber.">
@@ -125,6 +133,8 @@ pwsh -File Windows/build.ps1
 ```
 
 The build reads the catalog from `Sources/Game.swift`, packages the WPF app, then runs tests against the extracted ZIP. The ZIP and test screenshots are in `build/`. The test uses a separate save.
+
+[Windows 1.13.3 test results](https://github.com/sants2001/deskpond/actions/runs/52290868675) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
 
 For bug reports, include your OS version, chip, display scaling and the steps to reproduce the issue. Crop out private desktop content from screenshots.
 
