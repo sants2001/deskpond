@@ -26,6 +26,23 @@ import AppKit
 
     static func main() throws {
         let save = Save()
+        var poses = [String]()
+        try sheet("Corner",208,88,12,288) { i in
+            let tide = Tide.allCases[i/96], index = i%96
+            let cast = index < 16, idle = (16..<36).contains(index)
+            let age = cast ? Double(index)/20 : idle ? Double(index-16)/5 : Double((index-36)%30)/20
+            let lift = index >= 36 ? CatchLift(age) : nil
+            lake(tide,age,save,lift:lift,emptyHook:index >= 66,castAge:cast ? age : nil) { x,y in
+                if i < 96 {
+                    let size = Int(((lift?.scale ?? 0)*1000).rounded())
+                    let angle = Int(((lift?.angle ?? 0)*1000).rounded())
+                    poses.append("{\(x),\(y),\(lift?.x ?? 0),\(lift?.y ?? 0),\(size),\(angle)}")
+                }
+            }
+        }
+        precondition(poses.count == 96)
+        let data = "static class CornerFrames { public static readonly int[,] Pose = {\n" + poses.joined(separator:",\n") + "\n}; }\n"
+        try data.write(toFile:"Windows/CornerFrames.cs",atomically:true,encoding:.utf8)
         try sheet("Dock",208,88,5,60) { i in
             lake(Tide.allCases[i/20],Double(i%20)/5,save,backdrop:true)
         }

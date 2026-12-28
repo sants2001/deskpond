@@ -494,6 +494,24 @@ struct Check {
         precondition(centerHits > 100)
         print("5,000 random positions passed, including", centerHits, "central spots")
         _ = NSApplication.shared
+        let fish = Species.catalog[0][2]
+        let cycle = Swimmer(fish,slot:0).cycle
+        for caught in [true,false] {
+            for i in [6,12,18,25] {
+                let age = Double(i)/20
+                let lift = CatchLift(age)
+                try render("corner-\(caught)-\(i)",width:208,height:88) {
+                    lake(.afternoon,age,Save(),lift:lift,emptyHook:!caught)
+                    if caught { lift.drawFishOnLine(fish,cycle:cycle) }
+                }
+            }
+        }
+        for frame in 16..<32 {
+            try render("wave-\(frame)",width:208,height:88) {
+                lake(.afternoon,Double(frame-16)/10,Save(),greeting:frame)
+            }
+        }
+        print("Cat corner catch and miss poses rendered.")
         habitatChecks()
         for dimension in [16, 32, 128, 256, 512] {
             for scale in [1, 2] {

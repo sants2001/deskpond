@@ -22,6 +22,7 @@ func overlay(_ view: NSView) -> NSPanel {
     window.backgroundColor = .clear
     window.isReleasedWhenClosed = false
     window.hasShadow = view is Board
+    window.ignoresMouseEvents = view is CatCorner
     window.hidesOnDeactivate = false
     window.level = .floating
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -47,10 +48,49 @@ func overlay(_ view: NSView) -> NSPanel {
     return window
 }
 
+final class CatCorner: NSView {
+    override var isFlipped: Bool { true }
+    let board: Board
+    init(board: Board) {
+        self.board = board
+        super.init(frame:NSRect(x:0,y:0,width:208,height:88))
+    }
+    required init?(coder: NSCoder) { nil }
+
+    var began = 0.0
+    var finishedAt: Double?
+    var resultAge: Double? { finishedAt.map { max(0,board.time-$0) } }
+    var caught: Species?
+    var cycle: SwimCycle?
+
+    static func frame(in area: NSRect) -> NSRect {
+        NSRect(x:area.maxX-224,y:area.maxY-104,width:208,height:88)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.setFill()
+        bounds.fill(using:.copy)
+        let outline = NSBezierPath(roundedRect:bounds.insetBy(dx:0.5,dy:0.5),xRadius:13,yRadius:13)
+        outline.addClip()
+        if let age = resultAge {
+            let lift = CatchLift(age)
+            lake(board.tide,age,board.save,lift:lift,emptyHook:caught == nil)
+            if let caught { lift.drawFishOnLine(caught,cycle:cycle) }
+        } else {
+            let t = board.time-began
+            lake(board.tide,t,board.save,castAge:t)
+        }
+        NSColor.white.withAlphaComponent(0.38).setStroke()
+        outline.stroke()
+    }
+}
+
 final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let board = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
     let spot = Spot(frame: NSRect(x: 0, y: 0, width: 144, height: 68))
     let tank = Aquarium(frame: NSRect(origin: .zero, size: Aquarium.size))
+    lazy var corner = CatCorner(board:board)
+    lazy var cornerWindow = overlay(corner)
     lazy var tankWindow = overlay(tank)
     lazy var lakeWindow = overlay(board)
     lazy var spotWindow = overlay(spot)
@@ -302,6 +342,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         board.displayedOffset = nil
         board.result = RoundResult()
         board.displayedBubble = nil
+        corner.began = board.time
         board.fight = encounter
         board.page = .fight
         sound.play(.cast, save: board.save)
@@ -316,6 +357,9 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let area {
             frame.origin.x = min(max(frame.minX, area.minX + 8), area.maxX - size.width - 8)
             frame.origin.y = min(max(frame.minY, area.minY + 8), area.maxY - size.height - 8)
+        }
+        if board.page == .fight, let area, CatCorner.frame(in:area).intersects(frame) {
+            frame.origin.y = max(area.minY+8, CatCorner.frame(in:area).minY-size.height-8)
         }
         lakeWindow.setFrame(frame.integral, display: true)
     }
@@ -560,7 +604,39 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
                      aquariumVisible: !sleeping && tankWindow.isVisible, board: board)
     }
 
+    func syncCorner() {
+        let fishing = board.page == .fight
+        let result = board.page == .landed || board.page == .escaped
+        let age = corner.resultAge ?? 0
+        guard !sleeping, lakeWindow.isVisible, fishing || (result && cornerWindow.isVisible && age < 1.5),
+              let area = lakeWindow.screen?.visibleFrame else {
+            if cornerWindow.isVisible { cornerWindow.orderOut(nil) }
+            corner.finishedAt = nil
+            corner.cycle = nil
+            corner.caught = nil
+            return
+        }
+        if fishing {
+            if !cornerWindow.isVisible || corner.resultAge != nil { corner.began = board.time }
+            corner.finishedAt = nil
+            corner.cycle = nil
+            corner.caught = nil
+        } else if corner.finishedAt == nil {
+            corner.finishedAt = board.time
+            if board.page == .landed, let fish = board.fight?.fish.species {
+                corner.caught = fish
+                corner.cycle = Swimmer(fish,slot:0).cycle
+            }
+        }
+        let frame = CatCorner.frame(in:area)
+        if frame != cornerWindow.frame { cornerWindow.setFrame(frame,display:false) }
+        cornerWindow.alphaValue = fishing ? min(1,0.4+(board.time-corner.began)*5) : min(1,(1.5-age)*3)
+        if !cornerWindow.isVisible { cornerWindow.orderFrontRegardless() }
+        corner.needsDisplay = true
+    }
+
     func updateFrames() {
+        syncCorner()
         let showingGame = lakeWindow.isVisible || tankWindow.isVisible
         updateAudio()
         board.blur?.isHidden = !board.playing
@@ -570,7 +646,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !sleeping && (showingGame || spotWindow.isVisible) else { return }
         lastFrame = ProcessInfo.processInfo.systemUptime
         let idleFPS = tankWindow.isVisible ? 24.0 : 10.0
-        let fps = board.page == .fight ? (board.started ? 60.0 : 24.0) : idleFPS
+        let fps = corner.resultAge != nil ? 30.0 : board.page == .fight ? (board.started ? 60.0 : 24.0) : idleFPS
         animation = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(animation!, forMode: .common)
     }
@@ -593,6 +669,11 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard lakeWindow.isVisible else { return }
         board.time += dt
+        if cornerWindow.isVisible {
+            let fading = corner.resultAge != nil
+            syncCorner()
+            if fading && !cornerWindow.isVisible { updateFrames() }
+        }
         if board.playing && board.page != .fight && board.time - resultTime > 12 {
             handle(.close)
             return

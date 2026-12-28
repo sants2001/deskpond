@@ -11,6 +11,34 @@ partial class Deskpond {
         internal static readonly BitmapSource Lake=Load("Dock.png"), Cat=Load("DockCat.png");
         internal static readonly BitmapSource[] Water=new BitmapSource[60], Poses=new BitmapSource[50];
     }
+    readonly View corner=new View(208,88,false);
+    static class CornerArt {
+        internal static readonly BitmapSource Sheet=Load("Corner.png");
+        internal static readonly BitmapSource[] Frames=new BitmapSource[288];
+    }
+    double cornerStart,cornerResult;
+    SwimCycle cornerCycle;
+    void DrawCorner() {
+        double age=Max(0,now-(ended?cornerResult:cornerStart));
+        int index=ended?(r.Score>=r.Goal?36:66)+Min(29,(int)(age*20)):
+            age<.8?(int)(age*20):16+(int)(age*5)%20;
+        int k=96*Encounter.Pool(DateTime.Now.Hour)+index;
+        var picture=CornerArt.Frames[k]??(CornerArt.Frames[k]=new CroppedBitmap(CornerArt.Sheet,new Int32Rect(k%12*208,k/12*88,208,88)));
+        var d=corner.D;
+        d.DrawImage(picture,new Rect(0,0,208,88));
+        var pose=CornerFrames.Pose;
+        d.PushTransform(new TranslateTransform(pose[index,0],pose[index,1]-4));
+        d.PushTransform(new ScaleTransform(.5,.5));
+        corner.Bobber(0,0,FloatColor);
+        d.Pop();d.Pop();
+        if(!ended||cornerCycle==null||r.Score<r.Goal) return;
+        d.PushClip(new RectangleGeometry(new Rect(0,0,208,74)));
+        d.PushTransform(new TranslateTransform(pose[index,2],pose[index,3]));
+        d.PushTransform(new RotateTransform(pose[index,5]*.001*180/PI));
+        double unit=pose[index,4]*.001;
+        d.DrawImage(cornerCycle.Frame(age*4+5*(1-Exp(-4*age))),new Rect(-20*unit,-15*unit,40*unit,30*unit));
+        d.Pop();d.Pop();d.Pop();
+    }
     double helloStart=-2;
     int greeting=2;
     void GreetCat() {

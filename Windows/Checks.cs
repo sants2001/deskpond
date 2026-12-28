@@ -146,6 +146,8 @@ partial class Deskpond {
                 Require(Theme()==null,"Muted "+Encounter.Games[m]);
                 s.NoMusic=false;
                 Capture(game,"Play"+m);
+                Require(corner.IsVisible&&!corner.Shell.ShowActivated,"Passive cat panel");
+                Capture(corner,"Corner"+m);
             }
             if(m==1) {
                 for(int i=0;i<101;i++){r.Tap(r.Target);if(r.Tick(.05)) break;}
@@ -165,6 +167,17 @@ partial class Deskpond {
         Require(ended&&s.Coins>0&&s.Book.Count==1,"Packaged catch, payout and journal");
         Require(Theme(12)=="Afternoon","Results music");
         Capture(game,"Catch");
+        Require(CornerArt.Sheet.PixelWidth==2496&&CornerArt.Sheet.PixelHeight==2112&&CornerFrames.Pose.GetLength(0)==96,"Cat reactions for all tides");
+        cornerResult=now-.65;
+        Capture(corner,"CornerCatch");
+        int prior=r.Score;
+        r.Score=0;
+        cornerResult=now-.9;
+        Capture(corner,"CornerEmpty");
+        r.Score=prior;
+        cornerResult=now-1.51;
+        Tick();
+        Require(!corner.IsVisible,"Result panel fades out");
         s.Coins=50000;
         for(int i=0;i<23;i++) if(!s.Equip(i)) throw new Exception("Shop "+i);
         s.Decor=new System.Collections.Generic.List<int>{11,13,16};s.Scene=19;

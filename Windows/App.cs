@@ -54,6 +54,8 @@ partial class Deskpond {
     }
     Deskpond(bool test) {
         testing=test; s=test?new Save():Save.Load();
+        foreach(var v in new[]{corner,home,game}) RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.NearestNeighbor);
+        corner.Paint=DrawCorner;
         home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
         home.Dismiss=Close; game.Dismiss=Close; spot.Dismiss=Close;
         tank.Dismiss=()=>Interact(false);
@@ -172,6 +174,8 @@ partial class Deskpond {
     }
     void Schedule()=>next=now+s.Delay(Encounter.Rng.NextDouble());
     void Close() {
+        if(corner.IsVisible) corner.Shell.Hide();
+        cornerCycle=null;
         home.Shell.Hide();spot.Shell.Hide();game.Shell.Hide();
         Audio();Schedule();
     }
@@ -204,6 +208,13 @@ partial class Deskpond {
         bool bySpot=spot.IsVisible;
         Close();frame=null;r=new Encounter(s,mode,tier);ended=false;
         if(bySpot) game.Show(spot.Shell.Left-130,spot.Shell.Top-68); else game.Center();
+        var area=SystemParameters.WorkArea;
+        if(game.Shell.Left+game.Shell.Width>area.Right-224&&game.Shell.Top<area.Top+104)
+            game.Show(game.Shell.Left,area.Top+112);
+        cornerStart=watch.Elapsed.TotalSeconds;
+        corner.ClickThrough(true);
+        corner.Shell.Opacity=.4;
+        corner.Show(area.Right-224,area.Top+16);
         Audio();Sound("cast");
     }
     Encounter frame;
@@ -220,12 +231,23 @@ partial class Deskpond {
         if(music!=null&&musicHour!=DateTime.Now.Hour) Audio();
         AdvanceMusic(t);
         int delay=game.IsVisible&&!ended?16:tank.IsVisible||spot.IsVisible?40:350;
+        if(corner.IsVisible) {
+            double age=now-cornerResult;
+            if(ended&&age>=1.5) corner.Shell.Hide();
+            else {
+                delay=Min(delay,33);
+                corner.Shell.Opacity=ended?Min(1,3*(1.5-age)):Min(1,.4+5*(now-cornerStart));
+                corner.InvalidateVisual();
+            }
+        }
         if(home.IsVisible&&page==0) {delay=Min(delay,100);home.InvalidateVisual();}
         if(clock.Interval.TotalMilliseconds!=delay) clock.Interval=TimeSpan.FromMilliseconds(delay);
         if(tank.IsVisible) {Swim(dt);tank.InvalidateVisual();}
         if(game.IsVisible&&!ended) {
             if(r.Tick(dt)) {
                 ended=true; earned=s.Finish(r);s.Write();Audio();
+                cornerResult=now;
+                cornerCycle=r.Score>=r.Goal?new SwimCycle(r.Id):null;
                 Sound(r.Score>=r.Goal?"catch":"miss");
             }
             bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.Silent(false)&&!testing;
