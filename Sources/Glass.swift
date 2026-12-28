@@ -222,15 +222,15 @@ extension Board {
         }
         ctx.saveGState()
         ctx.setShadow(offset: .zero, blur: locked ? 12 : 5, color: color(0xffad21).cgColor)
-        band(game.dialWindow, 0xffaa20)
+        band(game.timingWindow, 0xffaa20)
         ctx.restoreGState()
-        band(game.dialGreat, 0xffdf52)
-        band(game.dialPerfect + 0.20, 0x935018, outer: 62)
-        band(game.dialPerfect, 0xffffff, outer: 62)
+        band(game.timingGreat, 0xffdf52)
+        band(game.timingPerfect + 0.20, 0x935018, outer: 62)
+        band(game.timingPerfect, 0xffffff, outer: 62)
         if locked {
             for i in 0..<10 {
                 let phase = (time * 2 + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
-                let theta = sin(Double(i) * 2.9) * game.dialGreat * Fight.radiansPerOffset
+                let theta = sin(Double(i) * 2.9) * game.timingGreat * Fight.radiansPerOffset
                 let r = 58 + 11 * phase
                 ctx.setAlpha(1 - phase)
                 sparkle(Int(cos(theta)*r), Int(sin(theta)*r), 1, 0xfff8bf)
@@ -293,14 +293,15 @@ extension Board {
         NSGradient(colors: [color(0xc3ffff).withAlphaComponent(0.58), color(0x083e6b).withAlphaComponent(0.64),
                             color(0x38e5de).withAlphaComponent(0.55)])!.draw(in: circle(r), angle: 75)
         if rings {
-            ring(r, game.band * 2, color(mint).withAlphaComponent(ready ? 0.85 : 0.38))
-            ring(r, 1.5, color(mint))
+            ring(r, game.timingWindow * 2, color(0x148961))
+            ring(r, game.timingGreat * 2, color(mint))
+            ring(r, game.timingPerfect * 2, .white)
             if feedback, let offset = game.lastOffset {
-                ring(r + offset, 2.5, game.lastPoints == 100 ? .white : color(gold))
+                ring(r + offset, 2, game.lastPoints == 100 ? .white : color(success ? gold : 0xff947f))
             } else if !feedback {
                 let moving = r + game.ringOffset
                 context.setShadow(offset: .zero, blur: 6, color: accent.cgColor)
-                ring(moving, ready ? 4 : 2.5, ready ? .white : accent)
+                ring(moving, ready ? 3 : 2, ready ? .white : accent)
                 for _ in 0..<4 {
                     context.rotate(by: .pi / 2)
                     accent.setFill()

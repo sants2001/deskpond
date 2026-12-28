@@ -53,53 +53,117 @@ partial class Deskpond {
         png.Frames.Add(BitmapFrame.Create(image));
         using(var stream=File.Create(name+".png")) png.Save(stream);
     }
-    static void DialChecks() {
-        foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
-            var dial=new Encounter(new Save{Rod=rod},3,tier){Size=1};
+    static void TimingChecks() {
+        for(int tier=0;tier<5;tier++) foreach(int rod in new[]{0,8}) {
+            var bubbles=new Encounter(new Save{Rod=rod},2,tier){Started=true};
+            double perfect=rod==8?.48:.38;
+            bubbles.Age=perfect+.02;
+            if(bubbles.PopValue>=100) throw new Exception("Late bubble");
+            for(int i=0;i<5;i++) {
+                bubbles.Age=perfect;
+                bubbles.Tap(bubbles.Target);
+                bubbles.Tick(.35);
+            }
+            if(bubbles.Score!=500) throw new Exception("Perfect bubbles");
+        }
+        foreach(int mode in new[]{0,3}) foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
+            var round=new Encounter(new Save{Rod=rod},mode,tier){Size=1};
             for(int spin=0;spin<5;spin++) {
-                double width=dial.DialWindow,beat=dial.Beat,line=dial.DialPerfect;
-                if(2*line*beat/34<1.0/60) throw new Exception("Dial too fast for 60 Hz");
-                var errors=new[]{line-.001,line+.001,dial.DialGreat-.001,dial.DialGreat+.001,width-.001,width+.001};
+                double width=round.TimingWindow,beat=round.Beat,line=round.TimingPerfect;
+                if(2*line*beat/34<1.0/60) throw new Exception("Timing too fast for 60 Hz");
+                var errors=new[]{line-.001,line+.001,round.TimingGreat-.001,round.TimingGreat+.001,width-.001,width+.001};
                 var points=new[]{100,85,85,55,55,0};
+                var labels=new[]{"Perfect","Great","Great","Okay","Okay","Miss"};
                 for(int i=0;i<errors.Length;i++) foreach(int sign in new[]{-1,1}) {
-                    var tap=dial.Snapshot();
+                    var tap=round.Snapshot();
                     tap.Age=beat*(1-sign*errors[i]/34);
                     tap.Tap(tap.Target);
                     tap.Tap(tap.Target);
-                    if(tap.Score!=dial.Score+points[i]||tap.DialWindow!=width||tap.Beat!=beat) throw new Exception("Dial tap");
+                    if(!tap.Message.StartsWith(labels[i])||tap.Score!=round.Score+points[i]||tap.RingRadius!=round.RingRadius||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Timing tap");
                     tap.Tick(.6);
                     if(points[i]==0) {
-                        if(tap.Misses!=1||tap.DialWindow!=width||tap.Beat!=beat) throw new Exception("Dial miss");
-                    } else if(spin<4&&(tap.DialWindow>=width||tap.DialPerfect>=line||tap.Beat>=beat)) throw new Exception("Dial progression");
+                        if(tap.Misses!=1||tap.RingRadius!=round.RingRadius||tap.TimingWindow!=width||tap.Beat!=beat) throw new Exception("Timing miss");
+                    } else if(spin<4) {
+                        if(tap.TimingWindow>=width||tap.TimingPerfect>=line||tap.Beat>=beat) throw new Exception("Timing progression");
+                        if(mode==0&&tap.RingRadius>=round.RingRadius) throw new Exception("Ring radius");
+                    }
                 }
-                dial.Age=beat;dial.Tap(dial.Target);dial.Tick(.6);
+                round.Age=beat;round.Tap(round.Target);round.Tick(.6);
             }
-            if(dial.Score!=500) throw new Exception("Dial perfect round");
+            if(round.Score!=500) throw new Exception("Timing perfect round");
         }
     }
     void Check() {
-        DialChecks();
+        TimingChecks();
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
-        Require(!s.NoMusic&&File.Exists(Asset("Lake.m4a")),"Default game music");
+        var mix=new Save();
+        Require(mix.Gain(true)==1&&mix.Gain(false)==1&&VolumePercent(0)==0&&VolumePercent(199)==50&&VolumePercent(500)==100,"Volume defaults and slider limits");
+        mix.SetVolume(true,24);mix.SetVolume(false,92);mix.ToggleMute(false);
+        Require(mix.Silent(false)&&mix.Level(false)==92&&mix.Gain(true)==.4,"Independent music and effects");
+        mix.ToggleMute(false);mix.SetVolume(true,0);
+        Require(!mix.Silent(false)&&mix.Level(false)==92&&mix.Silent(true),"Unmute and zero volume");
+        Require(!s.NoMusic&&TideThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Three lake themes");
+        Require(GameThemes.SequenceEqual(new[]{"Rings","Chase","Bubbles","Dial"})&&
+            GameThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Four minigame themes");
         Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");
         Require(Enumerable.Range(0,105).All(i=>Sprite(i).PixelWidth==204)&&Catalog.Fish.Length==105,"105 species");
         Require(Enumerable.Range(0,1000).GroupBy(Encounter.Rarity).Select(g=>g.Count()).SequenceEqual(new[]{520,280,140,50,10}),"Rarity distribution");
         Require(Encounter.Pool(4)==2&&Encounter.Pool(5)==0&&Encounter.Pool(12)==1&&Encounter.Pool(18)==2,"Pool edges");
         Require(Enumerable.Range(0,4).Select(i=>RandomGame()).Distinct().Count()==4,"Game mix");
-        s.Pace=3;Require(s.Delay(0)==10&&s.Delay(1)==30,"Random test interval bounds");
+        Require(s.Pace==1&&Save.Rates.Length==3,"Default frequency and available speeds");
+        var ranges=new[]{(300,900),(900,1800),(1800,3600)};
+        for(int i=0;i<ranges.Length;i++) {
+            s.Pace=i;
+            var (low,high)=ranges[i];
+            Require(s.Delay(0)==low&&s.Delay(.5)==(low+high)/2.0&&s.Delay(1)==high,"Ripple timing "+i);
+        }
+        s.Pace=1;
         Require(Newer("1.14.0","1.13.0")=="1.14.0" && Newer("1.9.0","1.13.0")==null && Newer("1.13.0","1.13.0")==null,"Update comparison");
         foreach(var invalid in new[]{"1.14","2.0.0-beta","1.0.0/other","1.2.3.4"}) {
             try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
         }
         CheckInstaller();
-        available="1.13.3";
+        available="1.13.4";
         Capture(home,"Update");
         available=null;
-        Capture(home,"Lake");Surface();Capture(spot,"Ripple");
+        Capture(home,"Lake");
+        double savedTime=now;
+        for(int i=0;i<3;i++) {
+            now=savedTime+2*i;
+            GreetCat();GreetCat();now+=.55;
+            Require(DockPose()==7+16*i,"Dock greeting "+i);
+            Capture(home,"DockGreeting"+i);
+        }
+        now=savedTime;helloStart=-2;
+        var weekday=new DateTime(2026,12,28,10,0,0);
+        Require(s.FirstRippleDelay(weekday)==8&&next==8,"First ripple starts in eight seconds");
+        Require(new Save{Paused=true}.FirstRippleDelay(weekday)==0&&new Save{Quiet=true}.FirstRippleDelay(weekday)==0,"No fast ripple when paused or quiet");
+        DismissHome();
+        Require(!home.IsVisible&&next==8,"Closing Lake keeps the first countdown");
+        Open();
+        next=0;
+        Tick();
+        Require(spot.IsVisible&&home.IsVisible&&s.FirstRippleShown&&next-now>=900,"First ripple alongside the Lake, then normal pace");
+        Require(Save.Load().FirstRippleShown&&!Save.Load().NeedsFirstRipple,"First ripple shown once across launches");
+        Capture(home,"FirstCast");
+        DismissHome();
+        Require(spot.IsVisible&&!home.IsVisible,"Closing Lake keeps first ripple");
+        Open();
+        Surface();Capture(spot,"Ripple");
+        Require(next-now>=900,"Manual ripple uses normal delay afterward");
         Require(spot.IsVisible&&!home.IsVisible,"Desktop ripple");
+        Require(Theme()==null,"Silent ripple");
         for(int m=0;m<4;m++) for(int g=0;g<5;g++) {
             Start(m,g);r.Phase=0;r.Age=m==1?0:r.Beat*.72;
-            if(g==0) Capture(game,"Play"+m);
+            if(g==0) {
+                Require(Theme()==GameThemes[m],"Music for "+Encounter.Games[m]);
+                s.NoMusic=true;
+                Require(Theme()==null,"Muted "+Encounter.Games[m]);
+                s.NoMusic=false;
+                Capture(game,"Play"+m);
+                Require(corner.IsVisible&&!corner.Shell.ShowActivated,"Passive cat panel");
+                Capture(corner,"Corner"+m);
+            }
             if(m==1) {
                 for(int i=0;i<101;i++){r.Tap(r.Target);if(r.Tick(.05)) break;}
             } else {
@@ -116,7 +180,19 @@ partial class Deskpond {
         Start(0);r.Age=r.Beat;r.Attempt=4;r.Score=400;
         Capture(game,"Rings");Tap(r.Target);r.Pause=.001;now=-1;Tick();
         Require(ended&&s.Coins>0&&s.Book.Count==1,"Packaged catch, payout and journal");
+        Require(Theme(12)=="Afternoon","Results music");
         Capture(game,"Catch");
+        Require(CornerArt.Sheet.PixelWidth==2496&&CornerArt.Sheet.PixelHeight==2112&&CornerFrames.Pose.GetLength(0)==96,"Cat reactions for all tides");
+        cornerResult=now-.65;
+        Capture(corner,"CornerCatch");
+        int prior=r.Score;
+        r.Score=0;
+        cornerResult=now-.9;
+        Capture(corner,"CornerEmpty");
+        r.Score=prior;
+        cornerResult=now-1.51;
+        Tick();
+        Require(!corner.IsVisible,"Result panel fades out");
         s.Coins=50000;
         for(int i=0;i<23;i++) if(!s.Equip(i)) throw new Exception("Shop "+i);
         s.Decor=new System.Collections.Generic.List<int>{11,13,16};s.Scene=19;
@@ -126,15 +202,21 @@ partial class Deskpond {
         Require(saved.Rod==10&&saved.Lineup.Count==5&&saved.Book.Count==6&&saved.Best[20]==500,"Save round trip");
         saved.Place(16).X=288;
         saved.Placed=true;saved.Left=91;saved.Top=142;saved.Width=520;
-        saved.Rank=8;saved.Progress=1;saved.Quiet=true;saved.NoMusic=true;
+        saved.Rank=8;saved.Progress=1;saved.Quiet=true;
+        saved.SetVolume(true,42);saved.SetVolume(false,71);saved.NoMusic=true;
         saved.Write();
         var legacy=File.ReadAllText(Save.FileName).Replace("<SavedWith>"+Save.Version+"</SavedWith>","");
         Require(!legacy.Contains("SavedWith"),"Pre-notifier fixture");
         File.WriteAllText(Save.FileName,legacy);
         var restored=Save.Load();
+        Require(restored.Silent(true)&&restored.Level(true)==42&&restored.Level(false)==71,"Volume and mute settings survived upgrade");
         restored.Write();
         Require(File.ReadAllText(Save.FileName+".upgrade")==legacy && json.Serialize(restored)==json.Serialize(saved),"Full upgrade snapshot and field equality");
         var current=File.ReadAllText(Save.FileName);
+        saved.Pace=3;
+        saved.Write();
+        var migrated=Save.Load();
+        Require(migrated.Pace==1 && migrated.Coins==saved.Coins && migrated.Book.Count==saved.Book.Count,"Legacy ripple speed and progress");
         File.WriteAllText(Save.FileName,"broken");
         try {Save.Load();throw new Exception("Damaged data accepted");} catch(InvalidDataException) {}
         Require(File.ReadAllText(Save.FileName)=="broken" && File.ReadAllText(Save.FileName+".upgrade")==legacy,"Keep damaged file and upgrade backup");
@@ -142,6 +224,24 @@ partial class Deskpond {
         for(int i=1;i<=4;i++){Open(i);Capture(home,"Page"+i);}
         Open(2);tab=2;Capture(home,"Shop");
         Close();ToggleTank();ResizeTank(560);Interact(true);
+        Require(Theme()==null,"Aquarium silent by default");
+        ToggleAquariumMusic();
+        Require(Enumerable.Range(0,24).All(h=>Theme(h)==(h<5||h>=18?"Night":h<12?"Morning":"Afternoon"))
+            &&Save.Load().AquariumMusic,"Aquarium music by local hour and persistence");
+        s.NoMusic=true;
+        Require(Theme()==null,"Aquarium respects mute");
+        s.NoMusic=false;
+        Start(1,0);
+        Require(Theme()=="Chase","Minigame takes priority");
+        Close();
+        Require(Theme(5)=="Morning","Lake returns to aquarium");
+        ToggleTank();
+        Require(Theme()==null,"Hidden aquarium is silent");
+        ToggleTank();
+        Require(Theme(18)=="Night","Reopening tank restores music");
+        ToggleAquariumMusic();
+        Require(Theme()==null,"Aquarium music off");
+        Interact(true);
         for(int i=0;i<360;i++){now+=.04;Swim(.04);}
         Capture(tank,"Aquarium");
         s.Lineup=new System.Collections.Generic.List<int>{2,72,14,13,18,86};

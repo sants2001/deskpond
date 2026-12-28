@@ -53,7 +53,7 @@ After that, direct downloads check about once a day. Choose **Update & Restart**
 
 ## Your first catch
 
-1. Choose **Show my first ripple** on Mac or **Show a ripple** on Windows. Close the game panel to wait for random ripples in the background.
+1. On the first launch, a ripple appears beside the Lake panel after about 8 seconds. Choose **Show ripple now** to skip the wait. Reopen Deskpond from the bobber in the Mac menu bar or Windows system tray.
 2. Click a ripple and follow the prompt. Track the fish, match the rings, pop bubbles, or stop the reel’s arrow on gold. Each round is worth up to 500 points.
 3. Check **Journal** for your catch history, record lengths and creature facts. Spend coins in **Tackle** on rods, floats and aquarium scenery. A perfect round doubles the fish payout before rank rewards.
 
@@ -62,7 +62,7 @@ After that, direct downloads check about once a day. Choose **Update & Restart**
   <img src="Media/catch.png" width="43%" alt="A Blue Tang catch worth 72 coins after a perfect 500.">
 </p>
 
-**Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. For frequent real encounters, click **Settings → Frequency** until it reads **Test**. Ripples then appear at random intervals of 10 to 30 seconds. The default averages 16 minutes.
+**Want a quick round?** Choose **Practice** from the menu bar or tray to try any game without changing your collection. In **Settings → Frequency**, choose a random wait of 5 to 15 minutes, 15 to 30 minutes (default), or 30 to 60 minutes.
 
 **Try the new reel** in **Practice → Gold Dial**. Tap when the arrow crosses the white center line for a Perfect (100). Light gold earns Great (85), outer gold earns Okay (55), and a tap outside scores zero. Each hit tightens the target and speeds up the next spin.
 
@@ -77,6 +77,8 @@ Use **Choose Fish** on Mac or open a catch in **Journal** on Windows to pick you
 1. Click the Mac menu bar bobber or right-click the Windows tray icon. Choose **Interact with Aquarium**.
 2. Drag **empty water** to move the whole tank. Clicking a fish opens its details. Resize with the top-left arrow on Mac or the plus and minus buttons on Windows.
 3. Click the checkmark on Mac or **Done** on Windows to let clicks pass through to your work again. Deskpond remembers the tank’s position and size.
+
+Choose **Aquarium Music** from the menu bar or tray to keep the lake theme playing while the tank is visible. It starts off and remembers your choice. The Music slider and mute button in Settings apply to the tank too.
 
 Both platforms offer **Aquarium Size** presets. Mac also has **Move to Corner**. To feed your fish, click empty water in interaction mode.
 

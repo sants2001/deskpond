@@ -5,7 +5,7 @@ bundle="Deskpond.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources" build/Deskpond.iconset
 options=(-module-cache-path "$PWD/build/cache")
 host="$(uname -m)"
-swiftc "${options[@]}" -target "$host-apple-macos13" Sources/{Game,Art,Board,Glass,Aquarium,Updates}.swift Check.swift -o build/check
+swiftc "${options[@]}" -target "$host-apple-macos13" Sources/{Game,Art,Sound,Board,Glass,Aquarium,Updates}.swift Check.swift -o build/check
 cp Assets/* build/
 cp Assets/* LICENSE NOTICE "$bundle/Resources/"
 build/check

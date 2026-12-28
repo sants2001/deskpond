@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 func render(_ name: String, width: Int, height: Int, draw: () -> Void) throws {
     let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
@@ -129,7 +130,7 @@ struct Check {
             precondition(using(.tempo).beat == normal.beat * 1.25)
             precondition(using(.trawler).radius == normal.radius + 14)
             precondition(abs(using(.foam).lifetime - normal.lifetime - 0.34) < 0.0001)
-            precondition(using(.foam).bubbleValue(at: 0.4) == 100 && normal.bubbleValue(at: 0.4) < 100)
+            precondition(using(.foam).bubbleValue(at: 0.48) == 100 && normal.bubbleValue(at: 0.40) < 100)
             var game = using(.bounty)
             game.mode = .rings
             game.hits = 5
@@ -147,6 +148,11 @@ struct Check {
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         let original = Data(#"{"owned":[0,3,2,25],"angler":{"rank":8,"progress":1,"modes":[]},"quiet":true,"float":0,"paused":false,"theme":1,"coins":4297,"book":{"Clownfish":{"history":[{"mm":98,"date":721692800}],"number":1,"best":98},"Whale Shark":{"best":8522,"history":[{"date":721692800,"mm":8522}],"number":1}},"rod":2,"bestScores":{"fishing.Gold Dial.0":500},"lineup":[2,32],"layouts":{"40":{"25":{"x":348,"size":87,"bottom":242}}},"decorations":[25],"pace":2}"#.utf8)
+        var legacy = try JSONDecoder().decode(Save.self, from: original)
+        legacy.pace = 3
+        store.set(try JSONEncoder().encode(legacy), forKey: Save.key)
+        let upgraded = try Save.load(from: store, version: "1.12")
+        precondition(upgraded.pace == 1 && upgraded.total == 2 && upgraded.coins == 4297)
         store.set(original, forKey: Save.key)
         var after = try Save.load(from: store, version: "1.13.0")
         precondition(after.total == 2 && after.coins == 4297 && after.currentRank.rank == 8)
@@ -185,46 +191,49 @@ struct Check {
         print("1.12 save upgrade, record equality, backups, damaged data and update versions passed.")
     }
 
-    static func dialChecks() {
-        for grade in Grade.allCases {
-            let index = grade.rawValue * Species.perGrade
-            let fish = Catch(tide:.morning, index:index, mm:Species.catalog[0][index].length.upperBound * 10)
-            for rod in [0,1,2,6] {
-                var round = Fight(fish:fish, rod:rod, mode:.dial)
-                for _ in 0..<Fight.attempts {
-                    let beat = round.beat, window = round.dialWindow, line = round.dialPerfect
-                    precondition(line < round.dialGreat && round.dialGreat < window)
-                    precondition(2 * line / round.ringSpeed >= 1.0/60)
-                    for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
-                        (round.dialGreat,85,"Great"),(round.dialGreat+0.001,55,"Okay"),
-                        (window,55,"Okay"),(window+0.001,0,"Miss")] {
-                        for sign in [-1.0,1.0] {
-                            var tap = round
-                            tap.tap(at:.zero,displayedOffset:sign*error)
-                            precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
-                            precondition(tap.dialWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
-                            tap.tap(at:.zero,displayedOffset:0)
-                            precondition(tap.points == round.points + points)
-                            tap.tick(0.6,held:false)
-                            if points == 0 {
-                                precondition(tap.misses == 1 && tap.beat == beat && tap.dialWindow == window)
-                            } else if !tap.finished {
-                                precondition(tap.beat < beat && tap.dialWindow < window && tap.dialPerfect < line)
+    static func timingChecks() {
+        for mode in [ReelGame.rings, .dial] {
+            for grade in Grade.allCases {
+                let index = grade.rawValue * Species.perGrade
+                let fish = Catch(tide:.morning, index:index, mm:Species.catalog[0][index].length.upperBound * 10)
+                for rod in [0,1,2,6] {
+                    var round = Fight(fish:fish, rod:rod, mode:mode)
+                    for _ in 0..<Fight.attempts {
+                        let beat = round.beat, window = round.timingWindow, line = round.timingPerfect
+                        precondition(line < round.timingGreat && round.timingGreat < window)
+                        precondition(2 * line / round.ringSpeed >= 1.0/60)
+                        for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
+                            (round.timingGreat,85,"Great"),(round.timingGreat+0.001,55,"Okay"),
+                            (window,55,"Okay"),(window+0.001,0,"Miss")] {
+                            for sign in [-1.0,1.0] {
+                                var tap = round
+                                tap.tap(at:.zero,displayedOffset:sign*error)
+                                precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
+                                precondition(tap.ringRadius == round.ringRadius && tap.timingWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
+                                tap.tap(at:.zero,displayedOffset:0)
+                                precondition(tap.points == round.points + points)
+                                tap.tick(0.6,held:false)
+                                if points == 0 {
+                                    precondition(tap.misses == 1 && tap.ringRadius == round.ringRadius && tap.beat == beat && tap.timingWindow == window)
+                                } else if !tap.finished {
+                                    precondition(tap.beat < beat && tap.timingWindow < window && tap.timingPerfect < line)
+                                    if mode == .rings { precondition(tap.ringRadius < round.ringRadius && tap.ringSpeed > round.ringSpeed) }
+                                }
                             }
                         }
+                        round.elapsed = beat
+                        round.tap(at:.zero)
+                        round.tick(0.6,held:false)
                     }
-                    round.elapsed = beat
-                    round.tap(at:.zero)
-                    round.tick(0.6,held:false)
+                    precondition(round.finished && round.points == 500)
                 }
-                precondition(round.finished && round.points == 500)
             }
         }
-        print("Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers.")
+        print("Rings and Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers.")
     }
 
     static func main() throws {
-        dialChecks()
+        timingChecks()
         try updateChecks()
         try shopChecks()
         var counts = [Int](repeating: 0, count: 5)
@@ -270,7 +279,7 @@ struct Check {
                     if mode.timing { for _ in 0..<300 { demo.tick(0.1, held: false) } }
                     precondition(demo.misses == 0)
                     for _ in 0..<Fight.attempts {
-                        demo.elapsed = mode.timing ? demo.beat : 0.27
+                        demo.elapsed = mode.timing ? demo.beat : 0.38
                         demo.tap(at: demo.tapTarget)
                         demo.tap(at: demo.tapTarget)
                         for _ in 0..<6 { demo.tick(0.1, held: false) }
@@ -283,7 +292,7 @@ struct Check {
                         edge.tap(at: CGPoint(x: seen.x, y: seen.y + edge.bubbleHitRadius - 0.01), displayedBubble: seen)
                         precondition(edge.hits == 1)
                         edge.tick(0.4, held: false)
-                        precondition(edge.bubbleValue(at: 0.35) > edge.bubbleValue(at: 0.48))
+                        precondition(edge.bubbleValue(at: 0.38) == 100 && edge.bubbleValue(at: 0.40) < 100)
                         precondition(edge.bubbleValue(at: 0.48) > edge.bubbleValue(at: 0.60))
                         let out = CGPoint(x: edge.tapTarget.x + edge.bubbleHitRadius + 0.01, y: edge.tapTarget.y)
                         edge.tap(at: out)
@@ -292,7 +301,7 @@ struct Check {
                         precondition(demo.points == 500)
                         for i in 0..<Fight.attempts {
                             let previous = edge.tapTarget
-                            let error = i == 0 ? 0.0 : mode == .dial ? edge.dialWindow : 8.0
+                            let error = i == 0 ? 0.0 : edge.timingWindow
                             edge.tap(at: previous, displayedOffset: error)
                             precondition(i == 0 ? edge.lastPoints == 100 : (1..<100).contains(edge.lastPoints))
                             for _ in 0..<6 { edge.tick(0.1, held: false) }
@@ -310,16 +319,9 @@ struct Check {
                             loss.tap(at: .zero, displayedOffset: 30)
                             for _ in 0..<6 { loss.tick(0.1, held: false) }
                         }
-                        if mode == .rings {
-                            for offset in [-loss.ringPerfectDistance, -loss.band, 0, loss.band, loss.ringPerfectDistance] {
-                                var visible = Fight(fish: big, rod: 2, mode: mode)
-                                visible.tap(at: CGPoint(x: 25, y: 154), displayedOffset: offset)
-                                precondition(visible.lastPoints == 100)
-                            }
-                        }
                     }
                     precondition(loss.finished && !loss.won && loss.misses == Fight.attempts)
-                    precondition(loss.band > demo.band && loss.lifetime > demo.lifetime)
+                    precondition(loss.timingWindow > demo.timingWindow && loss.lifetime > demo.lifetime)
                 }
                 var missed = Fight(fish: small, rod: 2)
                 missed.moveLure(to: missed.target)
@@ -368,7 +370,7 @@ struct Check {
                     }
                     return total / 64
                 }
-                if mode == .dial {
+                if mode.timing {
                     var total = 0
                     for ms in stride(from: 0, through: 200, by: 10) {
                         var run = game
@@ -382,14 +384,14 @@ struct Check {
                     return total / 21
                 }
                 for _ in 0..<Fight.attempts {
-                    game.elapsed = mode.timing ? game.beat + 0.25 : 0.56
+                    game.elapsed = 0.56
                     game.tap(at: game.tapTarget)
                     game.tick(0.6, held: false)
                 }
                 return game.points
             }
             if let previous { precondition(zip(scores, previous).allSatisfy { $0 < $1 }) }
-            print(tier.name, "fixed-delay scores", scores)
+            print(tier.name, "timing simulation scores", scores)
             previous = scores
         }
         var samplePlayer = Save()
@@ -465,16 +467,29 @@ struct Check {
         precondition(save.coins == coins - 360 && save.rod == 2)
         let restored = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(save))
         precondition(restored.total == save.total && restored.rod == 2 && restored.coins == save.coins)
-        save.pace = 3
-        let delays = (0..<10000).map { _ in save.waitTime() }
-        precondition(delays.allSatisfy { (10...30).contains($0) })
-        precondition(delays.min()! < 11 && delays.max()! > 29)
-        for pace in 0...2 {
-            save.pace = pace
-            let waits = (0..<10000).map { _ in save.waitTime() / 60 }
-            let mean = waits.reduce(0, +) / 10000
-            precondition(abs(mean / [4.0, 16.0, 43.0][pace] - 1) < 0.05)
-            print("Random interval mean in minutes:", mean)
+        var fresh = Save()
+        precondition(fresh.pace == 1 && fresh.firstRippleDelay(at: Date()) == 8)
+        fresh.paused = true
+        precondition(fresh.firstRippleDelay(at: Date()) == nil)
+        fresh.paused = false
+        fresh.quiet = true
+        let weekday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 10))!
+        precondition(fresh.firstRippleDelay(at: weekday) == nil)
+        fresh.quiet = false
+        fresh.firstRippleShown = true
+        let shown = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(fresh))
+        precondition(shown.firstRippleDelay(at: Date()) == nil && shown.total == 0)
+        precondition(restored.total > 0 && restored.firstRippleDelay(at: Date()) == nil)
+        print("First ripple, pause, quiet hours, persistence and returning players passed.")
+        let windows: [ClosedRange<Double>] = [300...900, 900...1800, 1800...3600]
+        precondition(Save.rates.map(\.seconds) == windows)
+        for (index, window) in windows.enumerated() {
+            save.pace = index
+            let waits = (0..<10000).map { _ in save.waitTime() }
+            precondition(waits.allSatisfy(window.contains))
+            precondition(waits.min()! < window.lowerBound + (window.upperBound - window.lowerBound) * 0.05)
+            precondition(waits.max()! > window.upperBound - (window.upperBound - window.lowerBound) * 0.05)
+            print("Ripple range passed", Save.rates[index].label, window)
         }
         print("Passed 30,000 rolls, all 105 fights, payouts, gear and save roundtrip")
         let area = CGRect(x: -1440, y: 0, width: 1440, height: 900)
@@ -492,6 +507,24 @@ struct Check {
         precondition(centerHits > 100)
         print("5,000 random positions passed, including", centerHits, "central spots")
         _ = NSApplication.shared
+        let fish = Species.catalog[0][2]
+        let cycle = Swimmer(fish,slot:0).cycle
+        for caught in [true,false] {
+            for i in [6,12,18,25] {
+                let age = Double(i)/20
+                let lift = CatchLift(age)
+                try render("corner-\(caught)-\(i)",width:208,height:88) {
+                    lake(.afternoon,age,Save(),lift:lift,emptyHook:!caught)
+                    if caught { lift.drawFishOnLine(fish,cycle:cycle) }
+                }
+            }
+        }
+        for frame in 16..<32 {
+            try render("wave-\(frame)",width:208,height:88) {
+                lake(.afternoon,Double(frame-16)/10,Save(),greeting:frame)
+            }
+        }
+        print("Cat corner catch and miss poses rendered.")
         habitatChecks()
         for dimension in [16, 32, 128, 256, 512] {
             for scale in [1, 2] {
@@ -502,10 +535,38 @@ struct Check {
                 }
             }
         }
+        let mascot = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
+        mascot.firstRippleAt = Date().addingTimeInterval(8)
+        try render("first-ripple", width:432, height:508) { mascot.draw(mascot.bounds) }
+        mascot.firstRippleAt = nil
+        mascot.rippleVisible = true
+        try render("first-cast", width:432, height:508) { mascot.draw(mascot.bounds) }
+        mascot.rippleVisible = false
+        let cheek = CGPoint(x: 110,y: 147)
+        precondition(!mascot.greetCat(at: CGPoint(x: 80,y: 78)))
+        mascot.updateVersion = "pending"
+        precondition(!mascot.greetCat(at: cheek))
+        mascot.updateVersion = nil
+        mascot.page = .fight
+        precondition(!mascot.greetCat(at: cheek))
+        mascot.page = .lake
+        for i in 0..<4 {
+            mascot.time = Double(i * 2)
+            precondition(mascot.greetCat(at: cheek) && mascot.greetCat(at: cheek))
+            precondition(mascot.greetingFrame == i % 3 * 16)
+            mascot.time += 0.55
+            try render("greeting-\(i)", width: 832, height: 352) {
+                pixels(-16,-108,2) { mascot.draw(mascot.bounds) }
+            }
+            mascot.time += 1.1
+            precondition(mascot.greetingFrame == nil)
+        }
+        precondition(mascot.save.total == 0 && mascot.page == .lake)
+        print("Dock cat, three reactions, repeat taps, updates and fight exclusion passed.")
         let board = Board(frame: NSRect(x: 0, y: 0, width: 432, height: 508))
         board.save = Save()
         board.tide = .night
-        board.updateVersion = "1.13.3"
+        board.updateVersion = "1.13.4"
         try render("update", width: 432, height: 508) { board.draw(board.bounds) }
         board.updateVersion = nil
         board.fight = Fight(fish: Catch(tide: .night, index: 29, mm: 10107), rod: 0)
@@ -519,6 +580,28 @@ struct Check {
             board.setFrameSize(size)
             try render("\(page)", width: Int(size.width), height: Int(size.height)) { board.draw(board.bounds) }
             for (frame, _) in board.buttons { precondition(board.bounds.contains(frame)) }
+            if page == .settings {
+                let previous = board.save
+                var mix = Save()
+                precondition(mix.gain(.music) == 1 && mix.gain(.effects) == 1)
+                precondition(Board.volumePercent(0) == 0 && Board.volumePercent(192) == 50 && Board.volumePercent(400) == 100)
+                mix.setVolume(.effects, 92)
+                mix.setVolume(.music, 24)
+                mix.toggleMute(.effects)
+                precondition(mix.silent(.effects) && mix.level(.effects) == 92 && mix.gain(.music) == 0.4)
+                let data = try JSONEncoder().encode(mix)
+                board.save = try JSONDecoder().decode(Save.self, from: data)
+                precondition(board.save.silent(.effects) && board.save.level(.music) == 24)
+                try render("volume", width:864, height:1016) { pixels(0,0,2) { board.draw(board.bounds) } }
+                board.save.toggleMute(.effects)
+                precondition(board.save.level(.effects) == 92 && !board.save.silent(.effects))
+                board.save.setVolume(.music, 0)
+                precondition(Sound.theme(for:board, visible:true) == nil)
+                board.save.toggleMute(.music)
+                precondition(board.save.gain(.music) == 1)
+                board.save = previous
+                print("Volume levels, independent mute, restore, endpoints and persistence passed.")
+            }
         }
         board.page = .scores
         board.setFrameSize(Board.fullSize)
@@ -538,6 +621,53 @@ struct Check {
                 pixels(0, 0, 2) { board.draw(board.bounds) }
             }
         }
+        for (mode,theme) in [(ReelGame.rings,"Rings"),(.chase,"Chase"),(.bubbles,"Bubbles"),(.dial,"Dial")] {
+            board.fight!.mode = mode
+            precondition(Sound.theme(for:board, visible:true) == theme)
+            precondition(Sound.theme(for:board, visible:false) == nil)
+            board.save.muteMusic = true
+            precondition(Sound.theme(for:board, visible:true) == nil)
+            board.save.muteMusic = false
+            let url = Bundle.main.url(forResource:theme,withExtension:"m4a")!
+            let track = try AVAudioPlayer(contentsOf:url)
+            precondition(track.duration > 14 && track.numberOfChannels == 2)
+        }
+        let originalTide = board.tide
+        for hour in 0..<24 {
+            let sample = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date())!
+            board.tide = Tide.at(sample)
+            let expected = (5..<12).contains(hour) ? "Morning" : (12..<18).contains(hour) ? "Afternoon" : "Night"
+            for page in [Page.landed, .escaped, .lake, .settings] {
+                board.page = page
+                precondition(Sound.theme(for:board, visible:true) == expected)
+            }
+        }
+        board.tide = originalTide
+        board.page = .fight
+        board.fight!.mode = .chase
+        print("All four minigame themes and 24 hours of lake routing passed.")
+        let prior = board.save
+        board.save = Save()
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
+        board.save.aquariumMusic = true
+        let tankSave = try JSONEncoder().encode(board.save)
+        board.save = try JSONDecoder().decode(Save.self, from:tankSave)
+        for tide in Tide.allCases {
+            board.tide = tide
+            precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == tide.name)
+            let url = Bundle.main.url(forResource:tide.name, withExtension:"m4a")!
+            let track = try AVAudioPlayer(contentsOf:url)
+            precondition(track.duration > 45 && track.numberOfChannels == 2)
+        }
+        board.tide = originalTide
+        precondition(Sound.theme(for:board, visible:true, aquariumVisible:true) == "Chase")
+        precondition(Sound.theme(for:board, visible:false) == nil)
+        board.save.toggleMute(.music)
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
+        board.save.setVolume(.music,0)
+        precondition(Sound.theme(for:board, visible:false, aquariumVisible:true) == nil)
+        board.save = prior
+        print("Aquarium music opt-in, persistence, mute, zero, hidden tank and game priority passed.")
         try snapshot("ready")
         board.held = true
         board.started = true
@@ -553,6 +683,20 @@ struct Check {
         try snapshot("timing")
         board.fight!.elapsed = board.fight!.beat
         try snapshot("aligned")
+        let rings = board.fight!
+        for (name, offset) in [("perfect",0.0),("great",1.8),("okay",3.8),("miss",8.0)] {
+            board.fight = rings
+            board.fight!.tap(at: .zero, displayedOffset: offset)
+            try snapshot("rings-" + name)
+        }
+        board.fight = rings
+        for hit in 1...4 {
+            board.fight!.tap(at: .zero, displayedOffset: 0)
+            board.fight!.tick(0.6, held: false)
+            board.fight!.elapsed = board.fight!.beat * 0.5
+            try snapshot("rings-hit-\(hit)")
+        }
+        board.fight = rings
         board.fight!.mode = .bubbles
         board.fight!.elapsed = 0.7
         board.fight!.bubbleX = 274

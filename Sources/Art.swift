@@ -188,12 +188,12 @@ final class SwimCycle {
         return image
     }
 
-    func draw(_ phase: Double) {
+    func draw(_ phase: Double, crisp: Bool = false) {
         let i = Int((phase * Double(Self.count) / (2 * .pi)).rounded()) % Self.count
         let index = i < 0 ? i + Self.count : i
         frame(index).draw(in: NSRect(x: -20, y: -15, width: 40, height: 30), from: .zero,
                           operation: .sourceOver, fraction: 1, respectFlipped: true,
-                          hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                          hints: [.interpolation: (crisp ? NSImageInterpolation.none : .high).rawValue])
     }
 }
 
@@ -202,8 +202,10 @@ func drawFish(_ fish: Species, hidden: Bool = false) {
     let width = fish.crop.width * scale
     let height = fish.crop.height * scale
     let bounds = NSRect(x: 17 - width / 2, y: 11 - height / 2, width: width, height: height)
+    let transform = NSGraphicsContext.current!.cgContext.ctm
+    let sharp = hypot(transform.a,transform.b) >= 3
     fishImage(fish, hidden: hidden).draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1,
-                         respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                         respectFlipped: true, hints: [.interpolation: (sharp ? NSImageInterpolation.none : .high).rawValue])
 }
 
 func bobber(_ x: Int, _ y: Int, _ c: Int) {
@@ -213,7 +215,238 @@ func bobber(_ x: Int, _ y: Int, _ c: Int) {
     }
 }
 
-func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil) {
+func fishingCat(_ frame: Int) {
+    sprite([".......##...##...", "......#oo###oo#..", ".....#yyyyyyyy#..",
+            ".....#yyyyyyyy#..", "....#rrrrrrrrrr#.", "...#yyyyyyyyyyyy#",
+            "....##oowwooo#...", "....#ooowwowo#...", "....#ooowwokw#...",
+            ".##..#owwwwww#...", "#oo#..#rrrrrrr##.", "#ow#.#bbbbbowwoo#",
+            ".#o##bbbbbbow###.", "..#oo#bbbbbooo#..", "...###wwww#www#.."],
+           ["#": ink, "o": 0xf9954e, "w": light, "y": gold, "r": 0xc4513e,
+            "k": frame % 23 == 22 ? light : ink, "b": 0x3686a3])
+}
+
+struct CatchLift {
+    let age: Double
+    let x, y, tip: Int
+    let scale, angle: Double
+
+    init(_ seconds: Double) {
+        age = seconds
+        let t = min(1, seconds / 0.72)
+        let settle = max(0, seconds - 0.72)
+        let swing = sin(settle * .pi)
+        let u = 1 - (1 - t) * (1 - t)
+        x = Int((106 + 34*u + 4*swing).rounded())
+        y = Int((78 - 34*t - 92*t*(1-t) + 2*sin(settle * 2 * .pi) + 4*sin(settle * 15)*exp(-6*settle)).rounded())
+        scale = 0.48 + 1.86*u
+        angle = 0.19 + 0.61*(1-u) + 0.17*sin(t * 2 * .pi) + 0.07*swing
+        tip = 30 - Int(20 * sin(min(1, t*2) * .pi/2)) + Int(2*swing)
+    }
+
+    func drawLine(_ place: (Int,Int) -> Void) {
+        let hookX = x - Int(16 * scale * cos(angle)), hookY = y - Int(16 * scale * sin(angle))
+        line(91,tip,hookX,hookY,light)
+        line(hookX,hookY,x,y,light)
+        place(91 + (hookX-91)/3, tip + (hookY-tip)/3)
+        if age < 1 {
+            let r = 6 + Int(32*age)
+            ring(108,73,r,0x9deaff)
+            ring(108,74,r/2,light)
+            for i in 0..<16 {
+                let t = age * (1.25 + Double(i%5)*0.24)
+                if t >= 1 { continue }
+                let dx = Double(16 + i*7%27) * t * (i%2 == 0 ? -1 : 1)
+                let dy = Double(54 + i*31%76) * t * (1-t)
+                let px = 108 + Int(dx), py = 73 - Int(dy)
+                tile(px,py,2,3,0x48c6eb)
+                tile(px,py,2,1,light)
+            }
+        }
+        for i in 0..<7 {
+            let phase = age * .pi + Double(i)*2.7
+            let size = Int(2.9 * max(0, sin(phase)))
+            if size == 0 { continue }
+            let a = Double(i)*2 * .pi/7
+            sparkle(x + Int(45*cos(a)),y + Int(29*sin(a)),size,i%2 == 0 ? gold : light)
+        }
+    }
+
+    func drawFishOnLine(_ fish: Species, cycle: SwimCycle?) {
+        let ctx = NSGraphicsContext.current!.cgContext
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.clip(to: CGRect(x:0,y:0,width:208,height:74))
+        ctx.translateBy(x:CGFloat(x),y:CGFloat(y))
+        ctx.rotate(by:angle)
+        ctx.scaleBy(x:scale,y:scale)
+        if let cycle {
+            cycle.draw(age*4 + 5*(1-exp(-4*age)), crisp:true)
+        } else {
+            ctx.translateBy(x:-17,y:-11)
+            drawFish(fish)
+        }
+    }
+}
+
+private struct CatReaction {
+    let tick: Int
+    let won: Bool
+
+    init(_ lift: CatchLift, emptyHook: Bool) {
+        tick = Int(lift.age * 20 + 0.0001)
+        won = !emptyHook
+    }
+
+    var hop: Int {
+        guard won, (8...16).contains(tick) else { return 0 }
+        return [1,3,4,5,5,4,3,2,1][tick-8]
+    }
+
+    func draw() {
+        let happy = won && tick >= 8
+        let droop = !won && tick >= 11
+        let dip = droop ? (tick < 13 ? 1 : 2) : (won && (tick == 7 || tick == 17) ? 1 : 0)
+        let tilt = happy && (11...15).contains(tick) ? 1 : 0
+        let colors: [Character:Int] = ["#":ink,"o":0xf9954e,"w":light,"r":0xc4513e,
+            "p":0xff8285,"b":0x3686a3,"y":gold,"s":0xe47942,"h":0xf54160,"a":0x52ccfc]
+        if hop > 0 { oval(54,62,9-hop,1,0x693b43) }
+        pixels(34,32-hop*2,2) {
+            pixels(0,8,1) {
+                if droop {
+                    sprite([".......",".......",".......",".......","###....","#wooo#.",".####.."],colors)
+                } else {
+                    sprite(["......",".##...","#oo#..","#ow#..",".#o##.","..#oo#","...###"],colors)
+                }
+            }
+            pixels(4,10,1) {
+                sprite(["..#rrrrrrr##.",".#bbbbbowwoo#","#bbbbbbow###.",".#bbbbbooo#..",".#wwww#www#.."],colors)
+            }
+            pixels(4,4+dip,1) {
+                sprite(["###########","#oooowwooo#","#oooowwooo#","#oowwwwwoo#","#ppwwwwwpp#","#wwwwwwwww#",".#wwwwwww#.","..#rrrrr#.."],colors)
+                for x in [2,8] {
+                    if happy {
+                        tile(x,2,1,1,ink)
+                        tile(x-1,3,1,1,ink)
+                        tile(x+1,3,1,1,ink)
+                    } else if droop {
+                        tile(x-1,3,3,1,ink)
+                        tile(x+(x==2 ? 1 : -1),2,1,1,ink)
+                    } else {
+                        tile(x,2,1,2,ink)
+                    }
+                }
+                if happy {
+                    tile(3,4,1,1,ink)
+                    tile(7,4,1,1,ink)
+                    tile(4,5,3,1,ink)
+                    if tick < 18 { tile(5,5,1,1,0xff6978) }
+                } else if droop {
+                    tile(5,4,1,1,ink)
+                    tile(4,5,1,1,ink)
+                    tile(6,5,1,1,ink)
+                } else {
+                    tile(5,4,1,2,ink)
+                }
+            }
+            pixels(3,-1+dip-tilt,1) {
+                sprite(droop ?
+                    ["..............","....######....","..##yyyyyy##..",".#oyyyyyyyyo#.","#s#rrrrrrrr#s#","#yyyyyyyyyyyy#"] :
+                    ["....##...##...","...#oo###oo#..","..#yyyyyyyy#..","..#yyyyyyyy#..",".#rrrrrrrrrr#.","#yyyyyyyyyyyy#"],colors)
+            }
+            if droop {
+                pixels(2,6,1) { sprite([".#o#","#sp#","#s#.",".#.."],colors) }
+                pixels(13,6,1) { sprite(["#o#.","#ps#",".#s#","..#."],colors) }
+            }
+        }
+        if happy && (8..<20).contains(tick) {
+            let large = (10...17).contains(tick)
+            let heart = large ? [".##.##.","#ww#hh#","#whhhh#","#hhhhr#",".#hhr#.","..#r#..","...#..."] :
+                [".#.#.","#whh#","#hhr#",".#r#.","..#.."]
+            pixels(large ? 21 : 23,31-tick,2) { sprite(heart,colors) }
+            if large { sparkle(18,38-tick,2,light) }
+        }
+        if droop && (12..<24).contains(tick) {
+            let y = 34 + (tick-12)*(tick-12)/9
+            pixels(30,y,2) {
+                sprite(["..#..",".#a#.",".#a#.","#waa#","#waa#",".###."],colors)
+            }
+        }
+    }
+}
+
+func dockCat(_ frame: Int, greeting: Int?) {
+    guard let greeting else {
+        pixels(34, 32, 2) { fishingCat(frame) }
+        return
+    }
+    let tick = greeting % 16, mood = greeting / 16
+    let pose = min(tick, 15 - tick)
+    let hop = [0, 1, 3, 2, 1, 0, 0, 0][pose]
+    let lift = mood == 2 ? [0, 0, 1, 2, 3, 3, 2, 2][pose] : 0
+    let wink = mood == 1 && (4...10).contains(tick)
+    let happy = mood == 0 && pose >= 2
+    let colors: [Character: Int] = ["#": ink, "o": 0xf9954e, "w": light, "r": 0xc4513e,
+        "p": 0xff8682, "b": 0x3686a3, "y": gold, "s": 0xe47942, "h": 0xff4567]
+    pixels(34, 32, 2) {
+        let wag = (tick / 2) % 3
+        pixels(0, 9, 1) {
+            let tails = [
+                [".##...", "#oo#..", "#ow#..", ".#o##.", "..#oo#", "...###"],
+                ["......", "##....", "#w#...", "#oo##.", ".##oo#", "...###"],
+                ["......", "......", "###...", "#wo##.", ".##oo#", "...###"]
+            ]
+            sprite(tails[wag], colors)
+        }
+        pixels(4, 10, 1) {
+            sprite(["..#rrrrrrr##.", ".#bbbbbowwoo#", "#bbbbbbow###.", ".#bbbbbooo#..", ".#wwww#www#.."],colors)
+        }
+        pixels(4, 3 - hop / 2, 1) {
+            sprite([".##.....##.", "#oo#####oo#", "#oooowwooo#", "#ooooooooo#",
+                    "#oowwwwwoo#", "#ppwwwwwpp#", ".#wwwwwww#.", "..#rrrrrr#."],colors)
+            for eye in [2, 8] {
+                if wink && eye == 8 {
+                    tile(eye-1,4,3,1,ink)
+                } else if happy {
+                    tile(eye,3,1,1,ink)
+                    tile(eye-1,4,1,1,ink)
+                    tile(eye+1,4,1,1,ink)
+                } else {
+                    tile(eye,3,1,2,ink)
+                }
+            }
+            tile(5,5,1,1,ink)
+            if happy || lift > 0 { tile(5,6,1,1,0xed6375) }
+        }
+        pixels(3, -1 - hop / 2 - lift, 1) {
+            sprite([lift > 0 ? "....######...." : "....##...##...",
+                    lift > 0 ? "...#yyyyyy#..." : "...#oo###oo#..", "..#yyyyyyyy#..",
+                    "..#yyyyyyyy#..", ".#rrrrrrrrrr#.", "#yyyyyyyyyyyy#"],colors)
+        }
+    }
+    guard pose >= 1 else { return }
+    if mood == 0 {
+        let large = (3...11).contains(tick)
+        let heart = large ? [".###.###.", "#wwh#hhh#", "#whhhhhh#", "#hhhhhhr#", ".#hhhhr#.", "..#hhr#..", "...#r#...", "....#...."] :
+            [".#.#.","#whh#","#hhh#",".#h#.","..#.."]
+        let x = 86 + (tick / 4) % 2
+        pixels(x - (large ? 9 : 5), 17 - tick / 2, 2) { sprite(heart,colors) }
+        if pose > 3 { sparkle(x+6,26,1,light); sparkle(x-13,24,2,gold) }
+    } else if mood == 1 {
+        if wink {
+            let r = [1,2,3,3,2,1,0][tick-4]
+            sparkle(68+(tick-4)/2,42-(tick-4),r,gold)
+        }
+    } else {
+        sparkle(37,32-hop-lift,pose % 3 + 1,light)
+        sparkle(69,27-hop,pose % 4,gold)
+        sparkle(77,23,pose % 3,light)
+    }
+}
+
+func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil, lift: CatchLift? = nil, emptyHook: Bool = false, castAge: Double? = nil, greeting: Int? = nil, backdrop: Bool = false, floatAt: ((Int,Int) -> Void)? = nil) {
+    let place = floatAt ?? { x,y in
+        if !backdrop { bobber(x,y,save.activeFloat.info.tint) }
+    }
     let sky = [
         [0x7871b4, 0xee8f92, 0xffd68b, 0xa16f90, 0x644f80, 0xd58781, 0x523e78],
         [0x369de4, 0x74d7ee, 0xffebae, 0x549baf, 0x276580, 0x36c6cc, 0x175480],
@@ -288,22 +521,62 @@ func lake(_ tide: Tide, _ t: Double, _ save: Save, _ tension: Double? = nil) {
     }
     let fx = 106 + Int(5 * sin(t * 1.6)) + Int((tension ?? 0) * 22)
     let fy = 73 + Int(1.6 * sin(t * 4))
-    let tip = 30 - Int((tension ?? 0) * 9)
-    line(62, 55, 80, tip + 5, ink)
-    line(63, 55, 81, tip + 5, save.activeRod.info.tint)
-    line(80, tip + 5, 91, tip, save.activeRod.info.tint)
-    line(91, tip, fx, fy - 6, 0xffdfa2)
-    ring(fx, fy, 9 + frame % 5, light)
-    ring(fx, fy + 1, 15 + frame % 5, sky[5])
-    bobber(fx, fy, save.activeFloat.info.tint)
-    pixels(34, 32, 2) {
-        sprite([".......##...##...", "......#oo###oo#..", ".....#yyyyyyyy#..",
-                ".....#yyyyyyyy#..", "....#rrrrrrrrrr#.", "...#yyyyyyyyyyyy#",
-                "....##oowwooo#...", "....#ooowwowo#...", "....#ooowwokw#...",
-                ".##..#owwwwww#...", "#oo#..#rrrrrrr##.", "#ow#.#bbbbbowwoo#",
-                ".#o##bbbbbbow###.", "..#oo#bbbbbooo#..", "...###wwww#www#.."],
-               ["#": ink, "o": 0xf9954e, "w": light, "y": gold, "r": 0xc4513e,
-                "k": frame % 23 == 22 ? light : ink, "b": 0x3686a3])
+    let toss = min(1, (castAge ?? 1) / 0.55)
+    let tip = lift?.tip ?? (30 - Int((tension ?? 0) * 9) - Int(18*(1-toss)))
+    let endX = 91 - Int(24*pow(1-toss,3))
+    let midX = endX - 10 + Int(10*(1-toss))
+    let reaction = lift.map { CatReaction($0,emptyHook:emptyHook) }
+    let gripY = 55 - 2 * (reaction?.hop ?? 0)
+    line(62,gripY,midX-1,tip+5,ink)
+    line(63,gripY,midX,tip+5,save.activeRod.info.tint)
+    line(midX-1,tip+5,endX,tip,save.activeRod.info.tint)
+    if let lift {
+        if emptyHook {
+            let progress = min(1, lift.age / 0.65)
+            let swing = max(0, lift.age - 0.35)
+            let x = 106 + Int(10 * sin(swing * 7) * exp(-2 * swing))
+            let y = 73 - Int(31 * progress * (2 - progress))
+            line(91,tip,x,y-7,light)
+            place(91+(x-91)/2,tip+(y-tip)/2)
+            pixels(x-8,y-8,1) {
+                sprite([".......###..","......#wws#.","......#w#s#.",".......#s#..",
+                        ".......#g#..",".......#g#..",".......#w#..",".##....#w#..",
+                        ".#w#...#w#..",".#ww#..#w#..",".#s##..#w#..",".#s#...#s#..",
+                        "..#w###ws#..","..#swwws#...","...#sss#....","....###....."],
+                       ["#":ink,"w":0xf4ffff,"s":0x84c6e3,"g":gold])
+            }
+            if lift.age < 0.55 {
+                ring(106,73,4+Int(lift.age*35),light)
+            }
+            if (0.42..<0.75).contains(lift.age) {
+                tile(x-4,y+8+Int(180*pow(lift.age-0.42,2)),2,3,0xa0edff)
+            }
+        } else {
+            lift.drawLine(place)
+        }
+    } else if toss < 1 {
+        let bx = 69 + Int(Double(fx-69)*toss)
+        let by = Int(23 + 50*toss - 126*toss*(1-toss))
+        line(endX,tip,bx,by-4,light)
+        place(bx,by)
+    } else {
+        if let castAge, castAge < 0.8 {
+            let u = (castAge - 0.55)*4
+            for i in 0..<10 {
+                let dx = Int(Double(10+i*2)*u)
+                let dy = Int(Double(18+i*4)*u*(1-u))
+                tile(fx+(i%2==0 ? dx : -dx),fy-dy,2,3,light)
+            }
+        }
+        line(91, tip, fx, fy - 6, 0xffdfa2)
+        ring(fx, fy, 9 + frame % 5, light)
+        ring(fx, fy + 1, 15 + frame % 5, sky[5])
+        place(fx,fy)
+    }
+    if let reaction, reaction.tick >= 5 {
+        reaction.draw()
+    } else if !backdrop {
+        dockCat(frame,greeting:greeting)
     }
     for x in [0, 4, 8, 11, 16, 21, 186, 191, 195, 200, 205] {
         let h = x * 31 % 13 + 6

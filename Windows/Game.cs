@@ -27,7 +27,24 @@ public class Placement {
 }
 public class Save {
     public int Coins, Rod, Float=3, Scene=19, Pace=1, Rank=1, Progress, Modes;
-    public bool Quiet, Paused, NoGlass, NoMusic, NoSound;
+    public bool Quiet, Paused, NoGlass, NoMusic, NoSound, AquariumMusic;
+    public bool FirstRippleShown;
+    public bool NeedsFirstRipple=>!FirstRippleShown&&Book.Count==0;
+    public int FirstRippleDelay(DateTime time)=>NeedsFirstRipple&&Allowed(time)?8:0;
+    public int MusicVolume=60, EffectsVolume=60;
+    public int Level(bool music)=>Max(0,Min(100,music?MusicVolume:EffectsVolume));
+    public bool Silent(bool music)=>Level(music)==0||(music?NoMusic:NoSound);
+    public double Gain(bool music)=>Silent(music)?0:Level(music)/60.0;
+    public void SetVolume(bool music,int value) {
+        value=Max(0,Min(100,value));
+        if(music) {MusicVolume=value;NoMusic=false;}
+        else {EffectsVolume=value;NoSound=false;}
+    }
+    public void ToggleMute(bool music) {
+        if(Level(music)==0) SetVolume(music,60);
+        else if(music) NoMusic=!NoMusic;
+        else NoSound=!NoSound;
+    }
     public int[] Best=new int[40];
     public List<Catch> Book=new List<Catch>();
     public List<int> Owned=new List<int>(), Lineup=new List<int>(), Decor=new List<int>();
@@ -53,6 +70,7 @@ public class Save {
         if(value==null || value.Best?.Length!=40 || value.Layout?.Length!=32 ||
             value.Book==null || value.Owned==null || value.Lineup==null || value.Decor==null)
             throw new InvalidDataException("Unsupported save. No data changed. See deskpond.vercel.app/support#updates.");
+        if(value.Pace<0||value.Pace>=Rates.Length) value.Pace=1;
         if(value.SavedWith!=Version) File.Copy(FileName,FileName+".upgrade",true);
         return value;
     }
@@ -108,7 +126,15 @@ public class Save {
         return pay;
     }
     public bool Allowed(DateTime t)=>!Paused&&!(Quiet&&t.DayOfWeek!=DayOfWeek.Saturday&&t.DayOfWeek!=DayOfWeek.Sunday&&t.Hour>=9&&t.Hour<16);
-    public double Delay(double u)=>Pace==3?10+u*20:60*new[]{4,16,43}[Pace]*(.2-.8*Log(Max(.000001,u)));
+    public static readonly (string Label,int MinSeconds,int MaxSeconds)[] Rates={
+        ("5 to 15 minutes",300,900),
+        ("15 to 30 minutes",900,1800),
+        ("30 to 60 minutes",1800,3600),
+    };
+    public double Delay(double u) {
+        var rate=Rates[Pace];
+        return rate.MinSeconds+(rate.MaxSeconds-rate.MinSeconds)*u;
+    }
 }
 class Encounter {
     public static readonly Random Rng=new Random();
@@ -136,21 +162,20 @@ class Encounter {
     }
     int Assist=>Rod==1?1:Rod==2?2:0;
     int Foam=>Rod==8?4:Assist;
-    int dialHits;
-    public double DialWindow=>RingPerfect*(1-.10*dialHits);
-    public double DialGreat=>DialWindow*.52;
-    public double DialPerfect=>.70+.06*Assist-.025*dialHits;
+    int timingHits;
+    public double TimingWindow=>(4.9+.6*Assist)*(1-.10*timingHits);
+    public double TimingGreat=>TimingWindow*.52;
+    public double TimingPerfect=>.70+.06*Assist-.025*timingHits;
     public const double RadiansPerOffset=PI/34;
     public double Beat {
         get {
             double duration=new[]{1.35,1.04,.94,.85,.78}[Tier]-Size*.055;
-            if(Mode==3) duration/=1+.08*dialHits;
-            else if(Tier>0) duration+=new[]{0,-.12,.08,-.06,.01}[Attempt%5];
+            duration/=1+.08*timingHits;
             return duration*(Rod==6?1.25:1);
         }
     }
+    public double RingRadius=>32-2.5*timingHits;
     public double Offset=>(1-Age/Beat)*34;
-    public double RingPerfect=>4.9+.6*Assist;
     public double Zone=>Phase+Attempt*2.4;
     public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*RadiansPerOffset;
     public double Radius=>Mode==1?new[]{44,35,32,30,28}[Tier]-1.5*Size+(Rod==7?14:4*Assist):new[]{31,25,22.5,20,18}[Tier]-Size+2*Assist;
@@ -169,7 +194,8 @@ class Encounter {
     }
     public Encounter Snapshot()=>(Encounter)MemberwiseClone();
     public bool OnFish=>Held&&(Target-Lure).Length<=Radius;
-    public int PopValue=>(int)RoundAway(100-70*Max(0,Min(1,(Age-.30-.025*Foam)/(Life-.30-.025*Foam))));
+    double PerfectPop=>.38+.025*Foam;
+    public int PopValue=>(int)RoundAway(100-70*Max(0,Min(1,(Age-PerfectPop)/(Life-PerfectPop))));
     static double RoundAway(double n)=>Floor(n+.5);
     void Award(int n,string label) {
         Message=(n==100?"Perfect":n==0?"Miss":label)+"   +"+n;
@@ -182,13 +208,13 @@ class Encounter {
         if(Mode==2) {
             if(!Started) { Started=true; return; }
             Award((Target-p).Length<=Radius+5.5?PopValue:0,"Pop");
-        } else if(Mode==3) {
+        } else {
             double distance=Abs(Offset);
-            if(distance<=DialPerfect) Award(100,"Perfect");
-            else if(distance<=DialGreat) Award(85,"Great");
-            else if(distance<=DialWindow) Award(55,"Okay");
+            if(distance<=TimingPerfect) Award(100,"Perfect");
+            else if(distance<=TimingGreat) Award(85,"Great");
+            else if(distance<=TimingWindow) Award(55,"Okay");
             else Award(0,"Miss");
-        } else Award(Max(0,100-(int)Ceiling(6*Max(0,Abs(Offset)-RingPerfect))),Offset>0?"Early":"Late");
+        }
     }
     public bool Tick(double dt) {
         if(Mode==1) {
@@ -201,7 +227,7 @@ class Encounter {
             Pause=Max(0,Pause-dt);
             if(Pause==0) {
                 Attempt++; Age=0;
-                if(Mode==3) dialHits=Attempt-Misses;
+                if(Mode==0||Mode==3) timingHits=Attempt-Misses;
                 if(Mode==2) {
                     double prev=bubbleX;
                     do { bubbleX=Rng.Next(54,355); } while(Abs(prev-bubbleX)<94);
@@ -211,7 +237,7 @@ class Encounter {
         }
         if(Started) Age+=dt;
         if(Mode==2&&Age>Life) Award(0,"Burst");
-        if(Mode==0&&Offset< -23) Age=0;
+        if(Mode==0&&RingRadius+Offset<9) Age=0;
         if(Mode==3) Age%=2*Beat;
         return false;
     }

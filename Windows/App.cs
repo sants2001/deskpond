@@ -22,7 +22,14 @@ partial class Deskpond {
     Queue<int> bag=new Queue<int>();
     int lastMode=-1,earned;
     bool ended,testing;
-    MediaPlayer music=new MediaPlayer(),fx=new MediaPlayer(),wind=new MediaPlayer();
+    static readonly string[] GameThemes={"Rings","Chase","Bubbles","Dial"};
+    static readonly string[] TideThemes={"Morning","Afternoon","Night"};
+    static string TideTheme(int hour)=>TideThemes[Encounter.Pool(hour)];
+    MediaPlayer outgoing;
+    double fadeStart;
+    int musicHour=-1;
+    readonly Dictionary<string,MediaPlayer> themes=new Dictionary<string,MediaPlayer>();
+    MediaPlayer music,fx=new MediaPlayer(),wind=new MediaPlayer();
     bool winding;
     int FloatColor=>new[]{0xff5949,Mint,Gold}[s.Float-3];
     [STAThread]
@@ -47,9 +54,14 @@ partial class Deskpond {
     }
     Deskpond(bool test) {
         testing=test; s=test?new Save():Save.Load();
+        foreach(var v in new[]{corner,home,game}) RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.NearestNeighbor);
+        corner.Paint=DrawCorner;
         home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
-        home.Dismiss=Close; game.Dismiss=Close; spot.Dismiss=Close;
+        home.Dismiss=DismissHome; game.Dismiss=Close; spot.Dismiss=Close;
         tank.Dismiss=()=>Interact(false);
+        tank.IsVisibleChanged+=(sender,e)=>Audio();
+        home.Move=DragVolume;
+        home.LostMouseCapture+=(sender,e)=>FinishVolume();
         game.Down=Tap;
         game.Move=p=>{if(r.Mode==1) r.Lure=p;};
         game.Up=p=>r.Held=false;
@@ -57,9 +69,7 @@ partial class Deskpond {
         spot.Down=p=>Start(RandomGame());
         TankEvents();
         if(!test) {
-            music.Volume=.19; wind.Volume=.16; fx.Volume=.44;
-            music.Open(new Uri(Asset("Lake.m4a")));wind.Open(new Uri(Asset("reel.wav")));
-            music.MediaEnded+=(a,b)=>{ music.Position=TimeSpan.Zero; if((home.IsVisible||game.IsVisible)&&!s.NoMusic) music.Play(); };
+            wind.Open(new Uri(Asset("reel.wav")));
             wind.MediaEnded+=(a,b)=>{wind.Position=TimeSpan.Zero;if(winding) wind.Play();};
         }
         tray=new Forms.NotifyIcon{Text="Deskpond",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
@@ -68,12 +78,13 @@ partial class Deskpond {
         tray.ContextMenuStrip.Opening+=(a,e)=>{Menu(); e.Cancel=false;};
         Menu();
         clock.Tick+=(a,b)=>Tick();
-        Schedule(); Open();
+        Open();
         if(!test) {if(!storeBuild) CleanUpdate();clock.Start();StartUpdates();}
     }
     void Exit() {
         clock.Stop();updateClock.Stop();client.Dispose();tray.Visible=false;tray.Dispose();
-        music.Close();wind.Close();fx.Close();
+        foreach(var song in themes.Values) song.Close();
+        wind.Close();fx.Close();
         foreach(var v in new[]{home,spot,game,tank}) v.Dismiss=null;
         Application.Current.Shutdown();
     }
@@ -91,6 +102,8 @@ partial class Deskpond {
         m.Add(practice);
         Add("Choose Fish",()=>Open(1));
         Add(tank.IsVisible?"Hide Aquarium":"Show Aquarium",ToggleTank);
+        var musicTitle=s.Silent(true)?"Aquarium Music (muted)":"Aquarium Music";
+        m.Add(new Forms.ToolStripMenuItem(musicTitle,null,(a,b)=>ToggleAquariumMusic()){Checked=s.AquariumMusic});
         if(tank.IsVisible) {
             Add(interactive?"Click Through Aquarium":"Interact with Aquarium",()=>Interact(!interactive));
             var size=new Forms.ToolStripMenuItem("Aquarium Size");
@@ -109,17 +122,69 @@ partial class Deskpond {
     }
     void Pause() {s.Paused=!s.Paused;spot.Shell.Hide();s.Write(); Schedule();}
     void Sound(string name) {
-        if(s.NoSound||testing) return;
+        if(s.Silent(false)||testing) return;
         fx.Open(new Uri(Asset(name+".wav")));fx.Play();
+    }
+    void ToggleAquariumMusic() {
+        s.AquariumMusic=!s.AquariumMusic;
+        s.Write();
+        Audio();
+    }
+    string Theme(int hour=-1) {
+        if(s.Silent(true)) return null;
+        string tide=TideTheme(hour<0?DateTime.Now.Hour:hour);
+        if(!home.IsVisible&&!game.IsVisible) return tank.IsVisible&&s.AquariumMusic?tide:null;
+        if(game.IsVisible&&!ended) return GameThemes[r.Mode];
+        return tide;
+    }
+    void AdvanceMusic(double time) {
+        if(outgoing==null) return;
+        double mix=Min(1,(time-fadeStart)/2),gain=.19*s.Gain(true);
+        outgoing.Volume=gain*(1-mix);
+        music.Volume=gain*mix;
+        if(mix>=1) {outgoing.Pause();outgoing=null;}
     }
     void Audio() {
         if(testing) return;
-        if(!s.NoMusic&&(home.IsVisible||game.IsVisible)) music.Play(); else music.Pause();
-        if(!game.IsVisible||s.NoSound) {wind.Stop();winding=false;}
-        if((!home.IsVisible&&!game.IsVisible)||s.NoSound) fx.Stop();
+        musicHour=DateTime.Now.Hour;
+        var name=Theme(musicHour);
+        MediaPlayer song=null;
+        if(name!=null&&!themes.TryGetValue(name,out song)) {
+            song=new MediaPlayer();
+            song.Open(new Uri(Asset(name+".m4a")));
+            song.MediaEnded+=(a,b)=>{song.Position=TimeSpan.Zero;if(music==song) song.Play();};
+            themes[name]=song;
+        }
+        wind.Volume=.16*s.Gain(false);
+        fx.Volume=.44*s.Gain(false);
+        if(music!=song) {
+            outgoing?.Pause();
+            outgoing=null;
+            if(song!=null&&music!=null&&TideThemes.Contains(name)&&TideThemes.Any(t=>themes.TryGetValue(t,out var p)&&p==music)) {
+                outgoing=music;
+                fadeStart=now;
+                song.Volume=0;
+            } else music?.Pause();
+            music=song;
+            music?.Play();
+        }
+        if(music!=null&&outgoing==null) music.Volume=.19*s.Gain(true);
+        if(!game.IsVisible||s.Silent(false)) {wind.Stop();winding=false;}
+        if((!home.IsVisible&&!game.IsVisible)||s.Silent(false)) fx.Stop();
     }
-    void Schedule()=>next=now+s.Delay(Encounter.Rng.NextDouble());
+    void Schedule() {
+        int intro=s.FirstRippleDelay(DateTime.Now);
+        next=now+(intro>0?intro:s.Delay(Encounter.Rng.NextDouble()));
+    }
+    void DismissHome() {
+        if(page==0&&(s.NeedsFirstRipple||spot.IsVisible)) {
+            home.Shell.Hide();
+            Audio();
+        } else Close();
+    }
     void Close() {
+        if(corner.IsVisible) corner.Shell.Hide();
+        cornerCycle=null;
         home.Shell.Hide();spot.Shell.Hide();game.Shell.Hide();
         Audio();Schedule();
     }
@@ -129,6 +194,9 @@ partial class Deskpond {
     }
     void Surface() {
         Close();
+        ShowRipple();
+    }
+    void ShowRipple() {
         var a=SystemParameters.WorkArea;
         var mouse=Forms.Control.MousePosition;
         var dpi=VisualTreeHelper.GetDpi(home);
@@ -137,8 +205,15 @@ partial class Deskpond {
             double y=a.Top+Encounter.Rng.NextDouble()*Max(0,a.Height-74);
             var rect=new Rect(x-16,y-16,180,106);
             if(rect.Contains(new Point(mouse.X/dpi.DpiScaleX,mouse.Y/dpi.DpiScaleY))) continue;
+            if(home.IsVisible&&rect.IntersectsWith(new Rect(home.Shell.Left,home.Shell.Top,home.Shell.Width,home.Shell.Height))) continue;
             if(tank.IsVisible&&rect.IntersectsWith(new Rect(tank.Shell.Left,tank.Shell.Top,tank.Shell.Width,tank.Shell.Height))) continue;
-            spot.Show(x,y); expires=now+25; return;
+            spot.Show(x,y);
+            if(s.NeedsFirstRipple) {
+                s.FirstRippleShown=true;
+                s.Write();
+                Schedule();
+            }
+            expires=now+25; return;
         }
         Schedule();
     }
@@ -152,34 +227,58 @@ partial class Deskpond {
         bool bySpot=spot.IsVisible;
         Close();frame=null;r=new Encounter(s,mode,tier);ended=false;
         if(bySpot) game.Show(spot.Shell.Left-130,spot.Shell.Top-68); else game.Center();
+        var area=SystemParameters.WorkArea;
+        if(game.Shell.Left+game.Shell.Width>area.Right-224&&game.Shell.Top<area.Top+104)
+            game.Show(game.Shell.Left,area.Top+112);
+        cornerStart=watch.Elapsed.TotalSeconds;
+        corner.ClickThrough(true);
+        corner.Shell.Opacity=.4;
+        corner.Show(area.Right-224,area.Top+16);
         Audio();Sound("cast");
     }
     Encounter frame;
     void Tap(Point p) {
         if(ended||r.Pause>0) return;
         bool showing=frame!=null&&frame.Attempt==r.Attempt&&frame.Pause==0&&frame.Started==r.Started;
-        if(r.Mode==3&&!showing) return;
+        if((r.Mode==0||r.Mode==3)&&!showing) return;
         if(r.Mode!=1&&showing) r.Age=frame.Age;
         r.Tap(p);game.InvalidateVisual();
         if(r.Pause>0) Sound(r.Message.StartsWith("Miss")?"miss":r.Mode==2?"pop":"hook");
     }
     void Tick() {
         double t=watch.Elapsed.TotalSeconds,dt=Min(.1,t-now);now=t;
+        if(music!=null&&musicHour!=DateTime.Now.Hour) Audio();
+        AdvanceMusic(t);
         int delay=game.IsVisible&&!ended?16:tank.IsVisible||spot.IsVisible?40:350;
+        if(corner.IsVisible) {
+            double age=now-cornerResult;
+            if(ended&&age>=1.5) corner.Shell.Hide();
+            else {
+                delay=Min(delay,33);
+                corner.Shell.Opacity=ended?Min(1,3*(1.5-age)):Min(1,.4+5*(now-cornerStart));
+                corner.InvalidateVisual();
+            }
+        }
+        if(home.IsVisible&&page==0) {delay=Min(delay,100);home.InvalidateVisual();}
         if(clock.Interval.TotalMilliseconds!=delay) clock.Interval=TimeSpan.FromMilliseconds(delay);
         if(tank.IsVisible) {Swim(dt);tank.InvalidateVisual();}
         if(game.IsVisible&&!ended) {
             if(r.Tick(dt)) {
-                ended=true; earned=s.Finish(r);s.Write();
+                ended=true; earned=s.Finish(r);s.Write();Audio();
+                cornerResult=now;
+                cornerCycle=r.Score>=r.Goal?new SwimCycle(r.Id):null;
                 Sound(r.Score>=r.Goal?"catch":"miss");
             }
-            bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.NoSound&&!testing;
+            bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.Silent(false)&&!testing;
             if(pull!=winding) {winding=pull;if(pull)wind.Play();else wind.Pause();}
             game.InvalidateVisual();
         } else if(spot.IsVisible) {
-            if(now>=expires) Close(); else spot.InvalidateVisual();
-        } else if(now>=next&&!game.IsVisible&&!home.IsVisible) {
-            if(s.Allowed(DateTime.Now)) Surface();else Schedule();
+            if(now>=expires) spot.Shell.Hide(); else spot.InvalidateVisual();
+        } else if(now>=next&&!game.IsVisible) {
+            if(home.IsVisible&&!(page==0&&s.NeedsFirstRipple)) return;
+            if(!s.Allowed(DateTime.Now)) Schedule();
+            else if(home.IsVisible) ShowRipple();
+            else Surface();
         }
     }
     void Ripple() {

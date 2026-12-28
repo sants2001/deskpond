@@ -22,6 +22,7 @@ func overlay(_ view: NSView) -> NSPanel {
     window.backgroundColor = .clear
     window.isReleasedWhenClosed = false
     window.hasShadow = view is Board
+    window.ignoresMouseEvents = view is CatCorner
     window.hidesOnDeactivate = false
     window.level = .floating
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -47,10 +48,49 @@ func overlay(_ view: NSView) -> NSPanel {
     return window
 }
 
+final class CatCorner: NSView {
+    override var isFlipped: Bool { true }
+    let board: Board
+    init(board: Board) {
+        self.board = board
+        super.init(frame:NSRect(x:0,y:0,width:208,height:88))
+    }
+    required init?(coder: NSCoder) { nil }
+
+    var began = 0.0
+    var finishedAt: Double?
+    var resultAge: Double? { finishedAt.map { max(0,board.time-$0) } }
+    var caught: Species?
+    var cycle: SwimCycle?
+
+    static func frame(in area: NSRect) -> NSRect {
+        NSRect(x:area.maxX-224,y:area.maxY-104,width:208,height:88)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.setFill()
+        bounds.fill(using:.copy)
+        let outline = NSBezierPath(roundedRect:bounds.insetBy(dx:0.5,dy:0.5),xRadius:13,yRadius:13)
+        outline.addClip()
+        if let age = resultAge {
+            let lift = CatchLift(age)
+            lake(board.tide,age,board.save,lift:lift,emptyHook:caught == nil)
+            if let caught { lift.drawFishOnLine(caught,cycle:cycle) }
+        } else {
+            let t = board.time-began
+            lake(board.tide,t,board.save,castAge:t)
+        }
+        NSColor.white.withAlphaComponent(0.38).setStroke()
+        outline.stroke()
+    }
+}
+
 final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let board = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
     let spot = Spot(frame: NSRect(x: 0, y: 0, width: 144, height: 68))
     let tank = Aquarium(frame: NSRect(origin: .zero, size: Aquarium.size))
+    lazy var corner = CatCorner(board:board)
+    lazy var cornerWindow = overlay(corner)
     lazy var tankWindow = overlay(tank)
     lazy var lakeWindow = overlay(board)
     lazy var spotWindow = overlay(spot)
@@ -121,11 +161,15 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
                      NSWorkspace.sessionDidBecomeActiveNotification] {
             center.addObserver(self, selector: #selector(wake), name: name, object: nil)
         }
-        if CommandLine.arguments.contains("--test-ripples") {
-            board.save.pace = 3
-            board.save.persist()
-        } else if board.save.total == 0 {
+        if board.save.total == 0 {
             openLake()
+        } else {
+            status.length = NSStatusItem.variableLength
+            status.button?.title = " Deskpond"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                self?.status.button?.title = ""
+                self?.status.length = NSStatusItem.squareLength
+            }
         }
         if CommandLine.arguments.contains("--aquarium") { toggleTank() }
         if CommandLine.arguments.contains("--practice") { practice(.rings) } else { schedule() }
@@ -157,6 +201,10 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         add(tankWindow.isVisible ? "Hide Aquarium" : "Show Aquarium", #selector(toggleTank))
+        let musicTitle = board.save.silent(.music) ? "Aquarium Music (muted)" : "Aquarium Music"
+        let music = menu.addItem(withTitle: musicTitle, action: #selector(toggleAquariumMusic), keyEquivalent: "")
+        music.target = self
+        music.state = board.save.aquariumMusic == true ? .on : .off
         if board.page != .fight {
             add("Choose Fish…", #selector(chooseFish))
             add(tank.editing ? "Finish Arranging" : "Arrange Decorations…", #selector(arrangeDecor))
@@ -228,17 +276,22 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func schedule() {
         alarm?.invalidate()
+        board.firstRippleAt = nil
         guard !sleeping && !board.save.paused else { return }
-        let delay = board.save.waitTime()
+        let intro = board.save.firstRippleDelay(at: Date())
+        if intro != nil && lakeWindow.isVisible && board.page != .lake { return }
+        let delay = intro ?? board.save.waitTime()
         alarm = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             guard let self else { return }
+            self.board.firstRippleAt = nil
+            if intro != nil && self.lakeWindow.isVisible && self.board.page != .lake { return }
             if self.board.save.allows(Date()) && !self.board.playing {
                 self.surface()
             } else {
                 self.schedule()
             }
         }
-        alarm?.tolerance = board.save.testing ? 0 : min(5, delay * 0.02)
+        if intro != nil { board.firstRippleAt = alarm?.fireDate }
     }
 
     func surface() {
@@ -251,16 +304,22 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         spot.elapsed = 0
-        spotDuration = board.save.testing ? 9 : Double.random(in: 22...38)
+        spotDuration = Double.random(in: 22...38)
         spotWindow.setFrameOrigin(origin)
         spotWindow.alphaValue = 0.1
         spotWindow.orderFrontRegardless()
-        if board.save.testing { schedule() }
+        board.rippleVisible = true
+        if board.save.needsFirstRipple {
+            board.save.firstRippleShown = true
+            board.save.persist()
+        }
+        schedule()
         updateFrames()
     }
 
     func hideSpot() {
         spotWindow.orderOut(nil)
+        board.rippleVisible = false
         updateFrames()
     }
 
@@ -302,6 +361,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         board.displayedOffset = nil
         board.result = RoundResult()
         board.displayedBubble = nil
+        corner.began = board.time
         board.fight = encounter
         board.page = .fight
         sound.play(.cast, save: board.save)
@@ -316,6 +376,9 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let area {
             frame.origin.x = min(max(frame.minX, area.minX + 8), area.maxX - size.width - 8)
             frame.origin.y = min(max(frame.minY, area.minY + 8), area.maxY - size.height - 8)
+        }
+        if board.page == .fight, let area, CatCorner.frame(in:area).intersects(frame) {
+            frame.origin.y = max(area.minY+8, CatCorner.frame(in:area).minY-size.height-8)
         }
         lakeWindow.setFrame(frame.integral, display: true)
     }
@@ -355,6 +418,12 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard board.page != .fight else { return }
         openLake()
         handle(.page(.lineup))
+    }
+
+    @objc func toggleAquariumMusic() {
+        board.save.aquariumMusic = board.save.aquariumMusic != true
+        board.save.persist()
+        updateAudio()
     }
 
     @objc func toggleGlass() {
@@ -407,6 +476,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .postponeUpdate:
             updates.later()
         case .close, .first:
+            if case .first = action, spotWindow.isVisible { cast(); return }
             let cancel = board.page == .fight
             board.page = .lake
             board.held = false
@@ -500,13 +570,19 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             board.historyPage = 0
         case .history(let delta):
             board.historyPage += delta
-        case .music:
-            board.save.muteMusic = board.save.muteMusic != true
+        case .volume(let channel, let percent, let finished):
+            board.save.setVolume(channel, percent)
+            updateAudio()
+            board.needsDisplay = true
+            if finished {
+                board.save.persist()
+                if channel == .effects { sound.play(.pop, save: board.save) }
+            }
+            return
+        case .mute(let channel):
+            board.save.toggleMute(channel)
             board.save.persist()
-        case .effects:
-            board.save.muteEffects = board.save.muteEffects != true
-            board.save.persist()
-            sound.play(.pop, save: board.save)
+            if channel == .effects { sound.play(.pop, save: board.save) }
         case .shop(let tab):
             board.shopItem = tab.items.first(where: board.save.equipped) ?? tab.items[0]
         case .preview(let item):
@@ -539,12 +615,53 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch { board.notice = "Check Login Items in System Settings." }
             board.login = service.status
         }
+        if board.page == .lake && board.save.needsFirstRipple && alarm?.isValid != true && !board.save.paused {
+            schedule()
+        }
         updateFrames()
     }
 
+    private func updateAudio() {
+        board.tide = Tide.at(Date())
+        sound.update(visible: !sleeping && lakeWindow.isVisible,
+                     aquariumVisible: !sleeping && tankWindow.isVisible, board: board)
+    }
+
+    func syncCorner() {
+        let fishing = board.page == .fight
+        let result = board.page == .landed || board.page == .escaped
+        let age = corner.resultAge ?? 0
+        guard !sleeping, lakeWindow.isVisible, fishing || (result && cornerWindow.isVisible && age < 1.5),
+              let area = lakeWindow.screen?.visibleFrame else {
+            if cornerWindow.isVisible { cornerWindow.orderOut(nil) }
+            corner.finishedAt = nil
+            corner.cycle = nil
+            corner.caught = nil
+            return
+        }
+        if fishing {
+            if !cornerWindow.isVisible || corner.resultAge != nil { corner.began = board.time }
+            corner.finishedAt = nil
+            corner.cycle = nil
+            corner.caught = nil
+        } else if corner.finishedAt == nil {
+            corner.finishedAt = board.time
+            if board.page == .landed, let fish = board.fight?.fish.species {
+                corner.caught = fish
+                corner.cycle = Swimmer(fish,slot:0).cycle
+            }
+        }
+        let frame = CatCorner.frame(in:area)
+        if frame != cornerWindow.frame { cornerWindow.setFrame(frame,display:false) }
+        cornerWindow.alphaValue = fishing ? min(1,0.4+(board.time-corner.began)*5) : min(1,(1.5-age)*3)
+        if !cornerWindow.isVisible { cornerWindow.orderFrontRegardless() }
+        corner.needsDisplay = true
+    }
+
     func updateFrames() {
+        syncCorner()
         let showingGame = lakeWindow.isVisible || tankWindow.isVisible
-        sound.update(visible: !sleeping && lakeWindow.isVisible, save: board.save)
+        updateAudio()
         board.blur?.isHidden = !board.playing
         board.blur?.layer?.cornerRadius = board.page == .fight ? 18 : 22
         animation?.invalidate()
@@ -552,7 +669,7 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !sleeping && (showingGame || spotWindow.isVisible) else { return }
         lastFrame = ProcessInfo.processInfo.systemUptime
         let idleFPS = tankWindow.isVisible ? 24.0 : 10.0
-        let fps = board.page == .fight ? (board.started ? 60.0 : 24.0) : idleFPS
+        let fps = corner.resultAge != nil ? 30.0 : board.page == .fight ? (board.started ? 60.0 : 24.0) : idleFPS
         animation = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(animation!, forMode: .common)
     }
@@ -561,6 +678,8 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = ProcessInfo.processInfo.systemUptime
         let dt = now - lastFrame
         lastFrame = now
+        if board.tide != Tide.at(Date()) { updateAudio() }
+        sound.advanceMusic(dt)
         if tankWindow.isVisible { tank.advance(dt) }
         if spotWindow.isVisible {
             spot.elapsed += dt
@@ -573,8 +692,12 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard lakeWindow.isVisible else { return }
         board.time += dt
-        board.tide = Tide.at(Date())
-        if board.playing && board.page != .fight && board.time - resultTime > (board.save.testing ? 9 : 12) {
+        if cornerWindow.isVisible {
+            let fading = corner.resultAge != nil
+            syncCorner()
+            if fading && !cornerWindow.isVisible { updateFrames() }
+        }
+        if board.playing && board.page != .fight && board.time - resultTime > 12 {
             handle(.close)
             return
         }

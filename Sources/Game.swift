@@ -397,8 +397,42 @@ struct Save: Codable {
         return result
     }
 
+    var aquariumMusic: Bool?
     var muteMusic: Bool?
     var muteEffects: Bool?
+    var musicVolume: Int?
+    var effectsVolume: Int?
+
+    enum Channel {
+        case music, effects
+        var title: String { self == .music ? "Music" : "Effects" }
+    }
+
+    func level(_ channel: Channel) -> Int {
+        min(100, max(0, (channel == .music ? musicVolume : effectsVolume) ?? 60))
+    }
+
+    func silent(_ channel: Channel) -> Bool {
+        level(channel) == 0 || (channel == .music ? muteMusic : muteEffects) == true
+    }
+
+    func gain(_ channel: Channel) -> Float {
+        silent(channel) ? 0 : Float(level(channel)) / 60
+    }
+
+    mutating func setVolume(_ channel: Channel, _ percent: Int) {
+        let value = min(100, max(0, percent))
+        switch channel {
+        case .music: musicVolume = value; muteMusic = false
+        case .effects: effectsVolume = value; muteEffects = false
+        }
+    }
+
+    mutating func toggleMute(_ channel: Channel) {
+        if level(channel) == 0 { setVolume(channel, 60); return }
+        if channel == .music { muteMusic = muteMusic != true }
+        else { muteEffects = muteEffects != true }
+    }
     var coins = 0
     var book: [String: Record] = [:]
     var rod = 0
@@ -407,9 +441,18 @@ struct Save: Codable {
     var paused = false
     var quiet = false
     var pace = 1
+    var firstRippleShown: Bool?
+    var needsFirstRipple: Bool { book.isEmpty && firstRippleShown != true }
+    func firstRippleDelay(at date: Date) -> TimeInterval? {
+        needsFirstRipple && allows(date) ? 8 : nil
+    }
     var total: Int { book.values.reduce(0) { $0 + $1.number } }
 
-    static let rates = ["Often", "Relaxed", "Sparse", "Test"]
+    static let rates: [(label: String, window: String, seconds: ClosedRange<Double>)] = [
+        ("15 min", "Random, 5 to 15 minutes", 300...900),
+        ("30 min", "Random, 15 to 30 minutes", 900...1800),
+        ("1 hour", "Random, 30 to 60 minutes", 1800...3600),
+    ]
     static let key = "fishing-v1"
 
     static func load(from store: UserDefaults, version: String) throws -> Save {
@@ -423,6 +466,7 @@ struct Save: Codable {
             store.set(data, forKey: key + ".backup")
             store.set(version, forKey: key + ".version")
         }
+        if !rates.indices.contains(save.pace) { save.pace = 1 }
         save.updateNames()
         return save
     }
@@ -513,12 +557,8 @@ struct Save: Codable {
         return !paused && !(quiet && (2...6).contains(weekday) && (9..<16).contains(hour))
     }
 
-    var testing: Bool { pace == 3 }
-
     func waitTime() -> TimeInterval {
-        if testing { return Double.random(in: 10...30) }
-        let minutes = [4.0, 16.0, 43.0][pace]
-        return 60 * (minutes * 0.2 - log(Double.random(in: 0.000001...1)) * minutes * 0.8)
+        Double.random(in: Self.rates[pace].seconds)
     }
 }
 
@@ -534,7 +574,7 @@ enum ReelGame: String, CaseIterable {
 
     var hint: String {
         switch self {
-        case .rings: return "Tap anywhere when the rings meet"
+        case .rings: return "Match gold to the white line"
         case .bubbles: return "Pop fast for more points"
         case .dial: return "Tap on the white center line"
         case .chase: return "Keep your catch inside the ring"
@@ -577,29 +617,26 @@ struct Fight {
     var lastOffset: Double?
     var attempt: Int { hits + misses }
     var threshold: Int { [250, 325, 365, 400, 435][tier] }
-    var dialRound: Int { max(0, attempt - (elapsed < 0 ? 1 : 0)) }
-    var zoneAngle: Double { phase + Double(dialRound) * 2.4 }
-    var direction: Double { tier >= 2 && dialRound % 2 == 1 ? -1 : 1 }
+    var timingRound: Int { max(0, attempt - (elapsed < 0 ? 1 : 0)) }
+    var zoneAngle: Double { phase + Double(timingRound) * 2.4 }
+    var direction: Double { tier >= 2 && timingRound % 2 == 1 ? -1 : 1 }
     // Keep the scored target still until the next spin starts.
-    private var dialHits: Double { Double(hits - (elapsed < 0 && hit ? 1 : 0)) }
-    var dialWindow: Double { ringPerfectDistance * (1 - 0.10 * dialHits) }
-    var dialGreat: Double { dialWindow * 0.52 }
-    var dialPerfect: Double { 0.70 + pole.assist * 0.06 - 0.025 * dialHits }
+    private var timingHits: Double { mode.timing ? Double(hits - (elapsed < 0 && hit ? 1 : 0)) : 0 }
+    var timingWindow: Double { (4.9 + pole.assist * 0.6) * (1 - 0.10 * timingHits) }
+    var timingGreat: Double { timingWindow * 0.52 }
+    var timingPerfect: Double { 0.70 + pole.assist * 0.06 - 0.025 * timingHits }
     static let radiansPerOffset = Double.pi / 34
     var needleAngle: Double { zoneAngle - direction * (lastOffset ?? ringOffset) * Self.radiansPerOffset }
     var feedbackTime: Double { mode == .bubbles ? 0.34 : 0.55 }
     var beat: Double {
-        let cadence = [0.0, -0.12, 0.08, -0.06, 0.01][attempt % Self.attempts]
         let duration = [1.35, 1.04, 0.94, 0.85, 0.78][tier] - fish.fraction * 0.055
-        let base = mode == .dial ? duration / (1 + 0.08 * dialHits) : duration + (tier == 0 ? 0 : cadence)
+        let base = duration / (1 + 0.08 * timingHits)
         return pole == .tempo ? base * 1.25 : base
     }
-    var ringRadius: Double { 32 }
-    var ringSpeed: Double { (66 - ringRadius) / beat }
+    var ringRadius: Double { 32 - 2.5 * timingHits }
+    var ringSpeed: Double { 34 / beat }
     var ringOffset: Double { (beat - elapsed) * ringSpeed }
-    var band: Double { 3.4 + pole.assist * 0.6 }
-    var ringPerfectDistance: Double { band + 1.5 }
-    var aligned: Bool { abs(ringOffset) <= (mode == .dial ? dialPerfect : ringPerfectDistance) }
+    var aligned: Bool { abs(ringOffset) <= timingPerfect }
     var lifetime: Double { [1.40, 1.15, 1.02, 0.94, 0.86][tier] - fish.fraction * 0.05 + 0.085 * bubbleAssist }
     var bubbleAssist: Double { pole == .foam ? 4 : pole.assist }
     var bubbleRadius: Double { [31.0, 25, 22.5, 20, 18][tier] - fish.fraction + pole.assist * 2 }
@@ -607,10 +644,9 @@ struct Fight {
     var bubbleHitRadius: Double { bubbleRim + 1.5 }
     var tapTarget: CGPoint {
         if mode == .rings {
-            let slot = max(0, attempt - (elapsed < 0 ? 1 : 0))
             let path = [0.0, -1.0, 0.75, -0.45, 1.0]
             let spread = tier == 0 ? 0.0 : 52 + Double(tier) * 15
-            return CGPoint(x: 204 + path[min(slot, 4)] * spread * (phase < .pi ? 1 : -1), y: 104)
+            return CGPoint(x: 204 + path[min(timingRound, 4)] * spread * (phase < .pi ? 1 : -1), y: 104)
         }
         let t = max(0, elapsed) / lifetime
         return CGPoint(x: bubbleX + (7 + 3 * level) * sin((4 + 0.95 * level) * t), y: 130 - 51 * t)
@@ -634,7 +670,7 @@ struct Fight {
     var won: Bool { finished && points >= threshold }
 
     func bubbleValue(at age: Double) -> Int {
-        let perfect = 0.30 + bubbleAssist * 0.025
+        let perfect = 0.38 + bubbleAssist * 0.025
         let fraction = min(1, max(0, (age - perfect) / (lifetime - perfect)))
         return Int((100 - 70 * fraction).rounded())
     }
@@ -645,20 +681,13 @@ struct Fight {
         if mode.timing {
             let offset = displayedOffset ?? ringOffset
             lastOffset = offset
-            if mode == .dial {
-                let distance = abs(offset)
-                let grade: String
-                if distance <= dialPerfect { (grade,lastPoints) = ("Perfect",100) }
-                else if distance <= dialGreat { (grade,lastPoints) = ("Great",85) }
-                else if distance <= dialWindow { (grade,lastPoints) = ("Okay",55) }
-                else { (grade,lastPoints) = ("Miss",0) }
-                score(lastPoints > 0, "\(grade)  +\(lastPoints)")
-                return
-            }
-            let error = max(0, abs(offset) - ringPerfectDistance)
-            lastPoints = max(0, 100 - Int(ceil(6 * error)))
-            let timing = lastPoints == 100 ? "Perfect" : (offset > 0 ? "Early" : "Late")
-            score(lastPoints > 0, "\(timing)  +\(lastPoints)")
+            let distance = abs(offset)
+            let grade: String
+            if distance <= timingPerfect { (grade,lastPoints) = ("Perfect",100) }
+            else if distance <= timingGreat { (grade,lastPoints) = ("Great",85) }
+            else if distance <= timingWindow { (grade,lastPoints) = ("Okay",55) }
+            else { (grade,lastPoints) = ("Miss",0) }
+            score(lastPoints > 0, "\(grade)  +\(lastPoints)")
         } else {
             let center = displayedBubble ?? tapTarget
             let popped = hypot(point.x - center.x, point.y - center.y) <= bubbleHitRadius
@@ -687,7 +716,7 @@ struct Fight {
             }
         }
         if mode == .rings {
-            if ringOffset < -23 { elapsed = 0 }
+            if ringRadius + ringOffset < 9 { elapsed = 0 }
         } else if mode == .dial {
             elapsed = elapsed.truncatingRemainder(dividingBy: 2 * beat)
         } else if elapsed > lifetime {
