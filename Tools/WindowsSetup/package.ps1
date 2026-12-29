@@ -46,10 +46,14 @@ if($LASTEXITCODE){throw 'candle failed'}
 & "${env:WIX}bin\light.exe" -nologo -out Deskpond.msi Deskpond.wixobj
 if($LASTEXITCODE){throw 'light failed'}
 (Get-FileHash Deskpond.msi).Hash | Set-Content -Encoding ascii digest.txt
-$resources = 0..19 | ForEach-Object {"/resource:$PSScriptRoot/lake$_.png,lake$_"}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Setup.cs') -Destination .
+$resources = 0..19 | ForEach-Object {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "lake$_.png") -Destination .
+    "/resource:lake$_.png,lake$_"
+}
 '[assembly:System.Reflection.AssemblyVersion("' + $version + '.0")]' | Set-Content -Encoding ascii Version.cs
 $exe="Deskpond-$version-Setup.exe"
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /win32icon:Deskpond.ico /resource:Deskpond.msi,package /resource:digest.txt,digest "/out:$exe" @resources Version.cs "$PSScriptRoot/Setup.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /win32icon:Deskpond.ico /resource:Deskpond.msi,package /resource:digest.txt,digest "/out:$exe" @resources Version.cs Setup.cs
 if($LASTEXITCODE){throw 'setup compile failed'}
 foreach ($binary in @('payload/Deskpond.exe', $exe)) {
     $info = (Get-Item $binary).VersionInfo
