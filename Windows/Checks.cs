@@ -126,6 +126,9 @@ partial class Deskpond {
         Require(storeBuild && Packaged(), "Installer keeps ZIP updates disabled");
 #endif
         CheckInstaller();
+#if DESKPOND_STORE
+        CheckStoreUpdates();
+#endif
         available="1.13.4";
         Capture(home,"Update");
         available=null;
