@@ -52,3 +52,10 @@ test('reject downgrade, pending, missing and unversioned channels before pushing
   for (const channels of [[mac,channel('windows','2.0.1')],[mac,{...win,pending:{}}],[mac],[mac,channel('windows','')]])
     assert.throws(() => plan(channels,version))
 })
+
+test('Mac-only 1.13.4 leaves the last paired release in place', () => {
+  const standalone = {...base,tag_name:'v1.13.4',immutable:true,assets:[]}
+  assert.equal(select([base,standalone]).mac.version,'1.13.0')
+  assert.equal(select([base,standalone,signed],publicKey).mac.version,version)
+  assert.throws(() => select([base,{...standalone,tag_name:'v1.13.5'}],publicKey))
+})
