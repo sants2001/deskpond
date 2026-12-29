@@ -122,6 +122,9 @@ partial class Deskpond {
         foreach(var invalid in new[]{"1.14","2.0.0-beta","1.0.0/other","1.2.3.4"}) {
             try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
         }
+#if DESKPOND_INSTALLER
+        Require(storeBuild && Packaged(), "Installer keeps ZIP updates disabled");
+#endif
         CheckInstaller();
         available="1.13.4";
         Capture(home,"Update");

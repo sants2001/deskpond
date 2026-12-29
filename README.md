@@ -15,7 +15,7 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 | [Download for Mac · DMG](https://deskpond.app/download/mac) | macOS 13 or later, Intel or Apple silicon |
 | [Get it on the Microsoft Store](https://apps.microsoft.com/detail/9NNHT70FHDG8) | Windows 10 or 11, x64 |
 
-Free · Single player · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
+Free · Single player · [Code signing policy](https://deskpond.app/support#code-signing-policy) · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
 </div>
 
@@ -103,9 +103,17 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 
 </details>
 
+## Code signing policy
+
+Deskpond is applying for free Windows code signing through [SignPath.io](https://signpath.io/) with a certificate issued to [SignPath Foundation](https://signpath.org/). No standalone installer has been signed by the Foundation. The Microsoft Store handles signing for its package. The direct Windows preview ZIP is unsigned.
+
+- **Committer, reviewer and signing approver** · [@sants2001](https://github.com/sants2001). Contributors outside this role must have their changes reviewed. Multi-factor authentication is required for GitHub and SignPath access by the signing team.
+- **Build and approval** · Each signing request requires manual approval. Review the public source revision and build scripts, verify product name and version, and check the [Windows installer tests](.github/workflows/windows-installer.yml) on GitHub-hosted runners before approving. Only Deskpond releases from the public repository qualify.
+- **Privacy** · The installer build keeps saves local and disables the ZIP updater. Uninstall it through Windows Settings under Apps. See [Windows privacy](#windows-privacy) and the [site privacy policy](https://deskpond.app/privacy).
+
 ## Windows privacy
 
-Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in direct-download builds request the same public release list at deskpond.app for everyone. Earlier versions use deskpond.vercel.app. Approving an update downloads the Windows ZIP from GitHub. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
+Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in Windows ZIP builds request the same public release list at deskpond.app for everyone. Earlier versions use deskpond.vercel.app. Approving an update downloads the Windows ZIP from GitHub. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
 
 Deskpond checks the pointer position and available desktop space to place ripples. It uses the local clock for fishing pools, quiet hours and catch times. It does not record your screen or track what you do in other apps.
 
@@ -133,6 +141,8 @@ pwsh -File Windows/build.ps1
 ```
 
 The build reads the catalog from `Sources/Game.swift`, packages the WPF app, then runs tests against the extracted ZIP. The ZIP and test screenshots are in `build/`. The test uses a separate save.
+
+**Windows installer verification** · From a clean checkout on Windows x64 with the .NET SDK, .NET Framework 4.8 targeting pack, Node.js, PowerShell 7 and WiX 3, run `pwsh -File Tools/WindowsSetup/package.ps1`. The installer uses the game and version compiled from this checkout. The manual verification workflow tests it on a disposable runner without uploading any binary. Local builds are unsigned.
 
 [Windows 1.13.3 test results](https://github.com/sants2001/deskpond/actions/runs/52290868675) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
 
