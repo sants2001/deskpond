@@ -18,9 +18,13 @@ partial class Deskpond {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
     static extern int GetCurrentPackageFullName(ref uint length,IntPtr buffer);
     static bool Packaged() {
+#if DESKPOND_INSTALLER
+        return true;
+#else
         uint length=0;
         return GetCurrentPackageFullName(ref length,IntPtr.Zero)!=15700 ||
             File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MicrosoftGame.config"));
+#endif
     }
     readonly bool storeBuild=Packaged();
     readonly DispatcherTimer updateClock=new DispatcherTimer{Interval=TimeSpan.FromHours(1)};
