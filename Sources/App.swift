@@ -109,6 +109,17 @@ final class Deskpond: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if MAC_APP_STORE
+        startGame()
+        #else
+        Task { @MainActor in
+            if await Relocation.offer() { NSApp.terminate(nil) }
+            else { startGame() }
+        }
+        #endif
+    }
+
+    private func startGame() {
         do {
             board.save = try Save.load(from: .standard, version: updates.version)
         } catch {

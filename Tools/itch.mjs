@@ -39,7 +39,8 @@ const target = repo
 const compare = (a,b) => a.localeCompare(b,'en',{numeric:true})
 
 export function select(rows, signingKey = key) {
-  const release = rows.filter(r => r.draft === false && r.prerelease === false && r.published_at && tag.test(r.tag_name))
+  // The 1.13.4 Finder move prompt shipped only for direct Mac downloads.
+  const release = rows.filter(r => r.tag_name !== 'v1.13.4' && r.draft === false && r.prerelease === false && r.published_at && tag.test(r.tag_name))
     .sort((a,b) => compare(b.tag_name,a.tag_name))[0]
   if (!release) throw Error('No published stable release')
   const version = release.tag_name.slice(1)
