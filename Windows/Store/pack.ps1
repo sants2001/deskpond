@@ -2,10 +2,10 @@ $ErrorActionPreference = 'Stop'
 if (!$env:STORE_INPUT) { throw 'Set DESKPOND_STORE_INPUT to base64 JSON with identity and recipient' }
 $inputData = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:STORE_INPUT)) | ConvertFrom-Json
 Remove-Item Env:STORE_INPUT
+& "$PSScriptRoot/build.ps1"
 $inputData.identity | ConvertTo-Json | Set-Content build/identity.json -Encoding utf8NoBOM
 $inputData.recipient | Set-Content build/recipient.pem -Encoding ascii
-$version = ([xml](Get-Content Windows/Deskpond.csproj -Raw)).Project.PropertyGroup.Version
-node Windows/Store/package.mjs "build/Windows-$version" Windows/Store/Shell build/Stage build/identity.json *> build/package.log
+node Windows/Store/package.mjs build/StoreGame Windows/Store/Shell build/Stage build/identity.json *> build/package.log
 if ($LASTEXITCODE) {
     $diagnostics = (Get-Content build/package.log -Raw)
     $codes = [regex]::Matches($diagnostics,'(?i)0x[0-9a-f]{8}\b') | ForEach-Object Value | Sort-Object -Unique

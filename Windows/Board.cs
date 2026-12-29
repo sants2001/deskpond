@@ -241,6 +241,12 @@ partial class Deskpond {
         VolumeRow(y,true);y+=54;
         VolumeRow(y,false);y+=54;
         Option("Aquarium glass    "+(s.NoGlass?"Off":"On"),()=>s.NoGlass=!s.NoGlass);
+#if DESKPOND_STORE
+        home.Button(StoreButton,20,y,242,43,StoreClick,storeBusy?Blue:Mint);
+        home.Button("Quit Deskpond",272,y,164,43,Exit);
+        home.Text(storeStatus,228,y+46,13,Soft,1);
+#else
         Option("Quit Deskpond",Exit);
+#endif
     }
 }

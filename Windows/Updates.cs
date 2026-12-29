@@ -18,7 +18,7 @@ partial class Deskpond {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
     static extern int GetCurrentPackageFullName(ref uint length,IntPtr buffer);
     static bool Packaged() {
-#if DESKPOND_INSTALLER
+#if DESKPOND_INSTALLER || DESKPOND_STORE
         return true;
 #else
         uint length=0;

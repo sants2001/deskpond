@@ -21,7 +21,7 @@ mkdirSync(base,{recursive:true})
 const run = mkdtempSync(join(base,identity?'package-':'prep-'))
 const stage = join(run,'Content')
 mkdirSync(stage)
-for(const file of ['Deskpond.exe','Deskpond.exe.config','Assets','LICENSE','NOTICE']) {
+for(const file of ['Deskpond.exe','Deskpond.exe.config','DeskpondStore.dll','Assets','LICENSE','NOTICE']) {
   cpSync(join(source,file),join(stage,file),{recursive:true})
 }
 assert(existsSync(join(stage,'Assets','Creatures.png')))

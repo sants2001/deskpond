@@ -112,12 +112,17 @@ partial class Deskpond {
             Add("Arrange Decorations",()=>{Interact(true);arrange=true;});
         }
         Add(s.Paused?"Resume ripples":"Pause ripples",Pause);
+#if DESKPOND_STORE
+        m.Add(new Forms.ToolStripSeparator());
+        m.Add(StoreButton,null,(a,b)=>StoreClick()).Enabled=!game.IsVisible && !storeBusy;
+#else
         if(!storeBuild) {
             m.Add(new Forms.ToolStripSeparator());
             if(available!=null) Add("Update to Deskpond "+available+"…",InstallUpdate);
             else Add("Check for Updates…",()=>CheckUpdates(true));
             m.Add(new Forms.ToolStripMenuItem("Check Automatically",null,(a,b)=>ToggleChecks()){Checked=!settings.Disabled});
         }
+#endif
         Add("Quit Deskpond",Exit);
     }
     void Pause() {s.Paused=!s.Paused;spot.Shell.Hide();s.Write(); Schedule();}
@@ -197,6 +202,9 @@ partial class Deskpond {
         ShowRipple();
     }
     void ShowRipple() {
+#if DESKPOND_STORE
+        if(installing) return;
+#endif
         var a=SystemParameters.WorkArea;
         var mouse=Forms.Control.MousePosition;
         var dpi=VisualTreeHelper.GetDpi(home);
@@ -224,6 +232,9 @@ partial class Deskpond {
         return lastMode=bag.Dequeue();
     }
     void Start(int mode,int tier=-1) {
+#if DESKPOND_STORE
+        if(installing) return;
+#endif
         bool bySpot=spot.IsVisible;
         Close();frame=null;r=new Encounter(s,mode,tier);ended=false;
         if(bySpot) game.Show(spot.Shell.Left-130,spot.Shell.Top-68); else game.Center();
