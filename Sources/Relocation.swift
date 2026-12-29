@@ -35,9 +35,12 @@ struct Relocation {
         let fm = FileManager.default
         let build = try verifiedBuild(source)
         let candidates = folders.map { $0.appendingPathComponent("Deskpond.app", isDirectory:true) }
-        if let installed = candidates.first(where: { fm.fileExists(atPath:$0.path) }) {
-            let old = try verifiedBuild(installed)
-            return Relocation(source:source,destination:installed,origin:origin,action:old < build ? .update : .open,build:build)
+        let existing = try candidates.filter { fm.fileExists(atPath:$0.path) }.map {
+            (url:$0, build:try verifiedBuild($0))
+        }
+        if let installed = existing.max(by: { $0.build < $1.build }) {
+            return Relocation(source:source,destination:installed.url,origin:origin,
+                              action:installed.build < build ? .update : .open,build:build)
         }
         guard let target = candidates.first(where: { fm.isWritableFile(atPath:$0.deletingLastPathComponent().path) }) ?? candidates.last
         else { throw CocoaError(.fileWriteNoPermission) }

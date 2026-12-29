@@ -63,7 +63,14 @@ struct MoveCheck {
             try fm.copyItem(at:fixture,to:source)
             let older = try plan()
             precondition(older.action == .open)
-            print("Verified older-copy replacement, rollback and downgrade protection")
+            let second = root.appendingPathComponent("Other Applications")
+            try fm.createDirectory(at:second,withIntermediateDirectories:true)
+            try fm.copyItem(at:fixture,to:second.appendingPathComponent("Deskpond.app"))
+            for folders in [[second,applications],[applications,second]] {
+                let newest = try Relocation.plan(source:source,downloads:downloads,folders:folders)
+                precondition(newest?.action == .open && newest?.destination.path == target.path)
+            }
+            print("Verified replacement, rollback, downgrade protection and both installed folder orders")
         }
         try fm.removeItem(at:target)
         try fm.createSymbolicLink(at:target,withDestinationURL:source)
