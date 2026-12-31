@@ -160,7 +160,7 @@ partial class Deskpond {
         Add(s.Paused?"Resume ripples":"Pause ripples",Pause);
 #if DESKPOND_STORE
         m.Add(new Forms.ToolStripSeparator());
-        m.Add(StoreButton,null,(a,b)=>StoreClick()).Enabled=!game.IsVisible && !storeBusy;
+        m.Add(StoreButton,null,(a,b)=>StoreClick()).Enabled=CanRestart && !storeBusy;
 #else
         if(!storeBuild) {
             m.Add(new Forms.ToolStripSeparator());
