@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; frame-src 'self' about:; base-uri 'none'; form-action 'none'">
+<title>Deskpond • Boss Journal</title>
+<style>
+#portrait{cursor:zoom-in}
+#portrait.painting{image-rendering:pixelated}
+#zoom{max-width:96vw;padding:6px;background:#14233c;color:#fff4de;border:2px solid #ddae60}
+#zoom::backdrop{background:#080f20e8}
+#zoom canvas{max-width:90vw;max-height:78vh;object-fit:contain;image-rendering:pixelated}
+#zoom .row{padding:10px}
+#zoom button{color:var(--gold)}
+#compare[hidden]{display:none}
+
+*{box-sizing:border-box}
+:root{--gold:#ffce74;--light:#fff2cf;--pale:#a9bed9;--ink:#412528;--rule:#bc8d52;--oak:#60311d;--mono:ui-monospace,Menlo,monospace;--serif:Georgia,serif;--cut:polygon(0 6px,6px 6px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 6px) calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 6px),0 calc(100% - 6px))}
+body{overflow:hidden;margin:0;color:var(--light);font:600 16px var(--mono);background:radial-gradient(ellipse at 50% 23%,#213455,#101d33 68%,#080f1f);min-height:100dvh;display:grid;place-items:center}
+button,select{cursor:pointer;color:inherit;font:inherit;background:none;border:0;padding:0}
+button:focus-visible,select:focus-visible{outline:3px solid #34caa2;outline-offset:-4px}
+button:hover:not(:disabled){filter:brightness(1.11)}
+button:active:not(:disabled){translate:0 2px}
+canvas,img{image-rendering:pixelated;display:block}
+h1,h2,h3,p,figure{margin:0}
+#scale{width:984px;position:relative}
+main{width:984px;transform-origin:0 0;padding:0 12px}
+header,nav,footer,.row,.navs,.pair,.steps,.action,.timeline,.selectors{display:flex;align-items:center}
+header,footer,.row,.action{justify-content:space-between}
+header{height:78px;padding:0 7px}
+.brand{display:grid;gap:6px}
+.brand small{font-size:11px;letter-spacing:3.4px;color:#b7c5db}
+nav{gap:8px}
+nav button,.btn,select{padding:12px 17px 15px;clip-path:var(--cut);color:#e1edff;background:#253c5a;box-shadow:inset 0 3px #6881a1,inset 0 -5px #0a1428}
+nav button[aria-pressed=true],.gold{background:linear-gradient(#ffde8e,#f7b54b);color:#352033;box-shadow:inset 0 3px #fff2b8,inset 0 -5px #af5b29}
+footer{height:60px;font-size:13px;color:var(--pale);padding:0 9px}
+footer button{color:#ffda92;text-decoration:underline;text-underline-offset:4px}
+#panel{width:960px;height:566px;position:relative;filter:drop-shadow(0 10px 1px #070e1d85)}
+.frame{position:relative;width:100%;height:100%;overflow:hidden;clip-path:var(--cut)}
+.book{background:linear-gradient(90deg,#60312c,#ab5540 44%,#4d2226 49%,#482027 51%,#ab5540 56%,#60312c);padding:17px 18px 22px;box-shadow:inset 0 0 0 4px #341b25,inset 0 0 0 7px #cb7640,inset 0 0 0 10px #793224,inset 0 0 0 11px #e9a359;color:var(--ink);display:flex}
+.paper{position:relative;width:50%;padding:22px 32px 19px;box-shadow:0 2px #af7443,0 5px #f3cf8d,0 7px #9d6743,0 10px #e9b770,0 13px #492130,inset 0 0 0 2px #ffe2a2;background:linear-gradient(90deg,#e8b57470,transparent 10%,transparent 85%,#8c51275e 98%,#7a472b92),radial-gradient(ellipse,#fff0be,#f6d494 90%)}
+.paper:before,.paper:after{content:"";inset:10px;position:absolute;pointer-events:none}
+.paper:before{border:1px solid #a1643f8f;outline:1px solid #ad6e383d;outline-offset:3px}
+.paper:after{inset:0;background:var(--noise);opacity:.13;mix-blend-mode:multiply}
+.paper.right{background:linear-gradient(90deg,#8c5137a8,#a5662942 4%,transparent 14%,transparent 90%,#a65a1830),radial-gradient(ellipse,#fff0be,#f7dca2 75%,#efc179);padding:26px 32px}
+.rings{position:absolute;left:459px;top:56px;height:438px;display:grid;align-content:space-between;z-index:2;pointer-events:none}
+.rings b{width:42px;height:12px;border:2px solid #552625;box-shadow:0 4px #643c2877;background:linear-gradient(90deg,#432235,transparent 22% 78%,#432235),linear-gradient(#c4743f 15%,#fff9b1 15% 40%,#f7bb53 40% 70%,#94422c 70%)}
+.tag{font:800 13px var(--mono);letter-spacing:1.4px;text-transform:uppercase;color:#854632}
+.row .navs{gap:5px}
+.arrow{width:34px;height:30px;display:grid;place-content:center;color:#71412c;font-size:23px;background:#c3874028;border:2px solid #b88148}
+.arrow:hover{background:#f7c87d}
+.art{margin:13px 0 15px;padding:5px;background:#482531;border:2px solid #73432b;box-shadow:0 0 0 2px #ffecaa,0 0 0 4px #a46430,0 6px #ba783655;position:relative}
+.art canvas{width:100%;height:208px}
+.art:after{content:"";position:absolute;inset:3px;border:1px solid #f9cc62;pointer-events:none}
+.left h1{font:900 40px/1.1 var(--serif);letter-spacing:-1px}
+.status{color:#1d5b54;border:2px solid;padding:6px 9px;font:bold 13px var(--mono);letter-spacing:.6px;background:#d2b45b20;transform:rotate(-4deg);text-transform:uppercase}
+.story{font:18px/1.35 var(--serif);margin-top:7px;min-height:76px}
+.selectors{gap:8px;margin-top:10px;border-top:2px solid #cc985c;padding-top:11px}
+.selectors button{position:relative;width:33.33%;display:grid;justify-items:center;gap:3px;padding:5px 0 8px;clip-path:var(--cut);background-color:#d7ac67a1;color:#683522;font-size:13px}
+.selectors button.on{color:#fff1c0;background:#693536}
+.selectors button:before{content:"";width:5px;height:5px;background:var(--tone);box-shadow:0 0 0 1px #562e2c;position:absolute;left:12px;top:11px}
+.selectors img{width:56px;height:35px}
+.ribbon{position:absolute;right:30px;top:-10px;width:42px;height:72px;display:grid;place-items:center;padding-bottom:10px;clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);color:#ffe596;background:linear-gradient(90deg,#762537 5%,#e98451 5% 10%,#b3373e 10% 90%,#e98451 90% 95%,#762537 95%);font:900 27px var(--serif)}
+.right h2{font:900 28px/1.25 var(--serif);margin:3px 0 13px}
+.steps{gap:9px;position:relative;justify-content:space-between}
+.step{flex:1;position:relative;display:grid;place-items:center;gap:7px;font:700 12px var(--mono)}
+.slot{position:relative;display:grid;place-items:center;width:100%;height:70px;clip-path:var(--cut);background:#ddb1718a;box-shadow:inset 0 0 0 2px #b88344,inset 0 0 0 5px #f7d599}
+.step.on .slot,.slot:hover{background:#422836;box-shadow:inset 0 0 0 3px #843e26,inset 0 0 0 5px #ffcb67}
+.slot img{width:54px;filter:drop-shadow(0 2px #53271055)}
+.step.on:after{content:"";position:absolute;width:10px;height:10px;background:#824a34;bottom:-17px;transform:rotate(45deg)}
+.note{margin:11px 0 13px;border-block:2px solid #a66744;padding:13px 0;background:#a86a300c}
+.note h3{font:800 25px/1.1 var(--serif);margin:5px 0 7px}
+.note p{font:italic 17px/1.28 var(--serif);min-height:44px}
+.note .tag{font-size:12px}
+.big{width:98px;height:98px;filter:drop-shadow(0 4px #61311b38);margin-right:9px}
+.tabs{display:flex;gap:20px;height:29px}
+.tabs button{font:800 14px var(--mono);color:#834936;border-bottom:3px solid transparent}
+.tabs button.on{color:#472433;border-color:#98372e}
+.history{margin-top:3px;font:600 13px var(--mono);height:82px}
+.history{overflow:auto;scrollbar-color:#a97946 #eac285;scrollbar-width:thin}
+.history .row{padding-right:8px;height:27px;border-bottom:1px dotted #ab7c49}
+.history .row span:last-child{color:#065f4c}
+.history .row:hover{background:#f4b75855}
+.history .row.selected{background:#ffc45a66}
+.history p{margin-top:10px;line-height:1.4}
+.action{margin-top:12px;gap:10px}
+.action button{flex:1;font-size:14px}
+.btn.wood{background:#743a31;box-shadow:inset 0 3px #aa6442,inset 0 -5px #402130;color:#ffe5b1}
+button:disabled{cursor:default}
+.locked img{filter:brightness(0) opacity(.42)}
+.case,.cardroom{background:radial-gradient(ellipse at 40% 30%,#263f57,#0c162e 80%);border:4px solid #060f21;box-shadow:inset 0 0 0 3px #c17a38,inset 0 0 0 6px #4c2831,inset 0 0 0 7px #fadb85;padding:28px 34px}
+.case .tag,.cardroom .tag{color:#ecbf7a}
+.case h1,.cardroom h1{margin:9px 0 0}
+.shelves{width:544px;position:absolute;bottom:33px;left:32px;box-shadow:0 0 0 3px #371f27,0 0 0 6px #915134,0 0 0 8px #ffcb67}
+.shelf{height:144px;background:repeating-linear-gradient(90deg,transparent 0 85px,#190f2138 85px 87px),linear-gradient(#180f21bf,transparent 60%),linear-gradient(90deg,#181029,#482c3c,#181029);padding:11px 15px 0;position:relative}
+.shelf:after{content:"";position:absolute;bottom:0;left:0;right:0;height:17px;background:linear-gradient(#f5b064 0 12%,#a45932 12% 32%,#72332c 32% 55%,#4b2731 55% 76%,#1c1226 76%);border-top:2px solid #61281e}
+.shelf h3{display:flex;align-items:center;gap:12px;font-size:13px;letter-spacing:1.7px;text-transform:uppercase}
+.shelf h3:before,.shelf h3:after{content:"";background:linear-gradient(90deg,transparent,#a56844);height:1px;flex:1}
+.shelf h3:after{transform:scaleX(-1)}
+.shelf .steps{gap:0;margin-top:4px}
+.stand{width:100px;height:96px;position:relative;isolation:isolate}
+.stand img{width:78px;margin:0 auto 10px;filter:drop-shadow(0 6px 1px #100c1c)}
+.stand.locked img{filter:brightness(.1) drop-shadow(0 1px #bb7849)}
+.stand:after{content:"";position:absolute;bottom:0;left:16%;right:16%;height:12px;background:linear-gradient(#ffe495 0 12%,#ac6031 12% 37%,#562529 37% 65%,#cf8138 65% 90%,#662d28 90%);clip-path:var(--cut)}
+.stand.on:before{content:"";inset:-4px 0 0;position:absolute;background:radial-gradient(ellipse,#ffc45680,transparent 72%);z-index:-1}
+.stand.on:after{background:#ffe893;box-shadow:inset 0 -3px #dc8e31}
+.stand.on img{animation:bob 2s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-7px)}}
+.detail{position:absolute;right:24px;top:95px;width:320px;text-align:center}
+.detail canvas{margin:auto}
+.detail h2{font:800 29px var(--serif);margin:8px auto}
+.detail p{font:italic 18px/1.4 var(--serif);color:#fff1cd;max-width:292px;min-height:58px;margin:auto}
+.detail .btn{margin-top:16px;min-width:205px}
+.cardroom{display:flex;align-items:center;gap:54px;padding:30px 50px;background:radial-gradient(circle at 25% 45%,#2a5363,#152642 50%,#0a1429)}
+#card{width:384px;box-shadow:0 12px 24px #090f26}
+.controls{flex:1}
+.controls h1{font:bold 42px var(--serif);margin:13px 0}
+.controls p{color:#c6d7ea;line-height:1.45;font:500 17px/1.5 system-ui;max-width:375px;margin:12px 0 22px}
+.controls .selectors{border-color:#3d5271;margin-bottom:24px}
+.controls .selectors button{color:#d1e4ff;background:#213652}
+.controls .selectors .on{color:#ffd98f;background:#3e5273}
+.controls .btn{width:100%;margin:4px 0}
+.controls small{display:block;line-height:1.45;color:#a7bbd8;margin:15px 0}
+#match{position:fixed;inset:0;width:100%;height:100%;border:none;z-index:3;background:#10182c}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<div id="scale"><main>
+<header><div class="brand"><canvas id="logo" aria-label="Deskpond"></canvas><small>BOSS TIDES</small></div><nav aria-label="Views"></nav></header>
+<section id="panel" aria-label="Boss collection"></section>
+<footer><span>Win five encounters to bring a boss home.</span><button id="compare"></button><button id="return">Back to Deskpond ›</button></footer>
+</main></div>
+<dialog id="zoom"><canvas width="984" height="533"></canvas>
+<div class="row"><button id="prev">‹ Previous</button><span id="caption"></span><button id="next">Next ›</button><button id="closeArt">Close ×</button></div></dialog>
+<script>
+const alphabet={
+A:'0e11111f111111',B:'1e11111e11111e',C:'0f10101010100f',D:'1e11111111111e',E:'1f10101e10101f',F:'1f10101e101010',G:'0f10101711110f',H:'1111111f111111',I:'1f04040404041f',J:'0702020212120c',K:'11121418141211',L:'1010101010101f',M:'111b1515111111',N:'11191513111111',O:'0e11111111110e',P:'1e11111e101010',Q:'0e11111115120d',R:'1e11111e141211',S:'0f10100e01011e',T:'1f040404040404',U:'1111111111110e',V:'11111111110a04',W:'11111115151b11',X:'11110a040a1111',Y:'11110a04040404',Z:'1f01020408101f',' ':'00000000000000'}
+
+const chapters=[
+ [
+  ['The ink thief','Someone inked my breakfast menu.','I took one word. Guess which.','I was hoping it said pancakes.','One word back. Four pages missing.'],
+  ['Bottle mail','A bottle with my name on it!','The tide ate half your letter.','And you inked the other half.','It’s an invitation to a reef.'],
+  ['The reef door','There’s a door in the coral.','Password, please. No peeking.','You’re holding the clue upside down.','That key has eight little teeth.'],
+  ['The lost log','A ship’s log, still dry inside.','Read the last entry, whiskers.','It’s your handwriting!','He’s been looking for a crew.'],
+  ['All hands','I brought a spare captain’s hat.','One last word. Then I’m aboard.','How many sleeves will you need?','Welcome aboard, Captain Ink.']
+ ],
+ [
+  ['Lunch bell','That’s a big fin for a sardine.','I ate a whole boat. Where’s dessert?','My hat is off the menu.','He left a tooth in my lunchbox.'],
+  ['Second helping','Somebody rang the buoy twice.','Two rings means two lunches.','That explains the missing bait.','He brought the lunchbox back!'],
+  ['The decoy','I can see you under that gull.','Which fin is mine, little chef?','The one keeping time.','The other fin was a traffic cone.'],
+  ['Riptide','The whole pier is moving.','Fast food. Keep up!','Put the dock down first.','He towed us all the way home.'],
+  ['The last bite','I packed enough for both of us.','Same time tomorrow, chef?','Only if you bring the boat back.','I think I just adopted a submarine.']
+ ],
+ [
+  ['Storm warning','The stars are swimming.','Who dares cast into my storm?','I was aiming for a sardine.','One star landed on the pier.'],
+  ['Moon tax','My shadow is pointing upstream.','One moon for crossing my waters.','Do you take exact change?','He gave me change in starlight.'],
+  ['Cloud cover','My lantern’s gone out.','Catch a spark from my tail.','That’s a lot of spark.','Lantern lit. Whiskers slightly fried.'],
+  ['Eclipse','Where did the moon go?','I hid it behind a wave.','Time to open the big umbrella.','There it is, right under his chin.'],
+  ['A clear sky','The storm is right above us.','One last dance under the stars?','I saved you the front of the pier.','We’ll watch the next sunrise together.']
+ ]
+]
+
+function relics(){
+ const ink='#1b1226', white='#fffee2'
+ const gold=['#743229','#c36b2c','#ffb934','#ffe170','#fff6bc']
+ const blue=['#18294a','#22669d','#41bdd2','#91f9ef',white]
+ const pink=['#541b43','#a32b51','#ef4a61','#ff9575','#ffe2a0']
+ const jade=['#0d4156','#088d8a','#23dfbb','#9cffd9',white]
+ const plum=['#311956','#5e30a7','#ae5aec','#ff95ed','#ffeaff']
+ const bone=['#713e43','#bb8060','#eabd80','#ffe3a2',white]
+ const steel=['#242044','#464471','#887fba','#c5cde9',white]
+ return Array.from({length:15},(_,id)=>{
+  const art=document.createElement('canvas')
+  art.width=art.height=36
+  const c=art.getContext('2d',{willReadFrequently:true})
+  function r(x,y,w,h,a){c.fillStyle=a;c.fillRect(x,y,w,h)}
+  function dot(x,y,a){r(x,y,1,1,a)}
+  function path(a,...p){
+   for(let i=2;i<p.length;i+=2){
+    let x=p[i-2],y=p[i-1],u=p[i],v=p[i+1],n=Math.max(Math.abs(x-u),Math.abs(y-v),1)
+    for(let k=0;k<=n;k++)dot(Math.round(x+(u-x)*k/n),Math.round(y+(v-y)*k/n),a)
+   }
+  }
+  function poly(a,...p){
+   for(let y=0;y<36;y++){
+    let cuts=[]
+    for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)
+     if((p[i+1]>y)!=(p[j+1]>y))cuts.push(p[i]+(y-p[i+1])*(p[j]-p[i])/(p[j+1]-p[i+1]))
+    cuts.sort((x,y)=>x-y)
+    for(let i=1;i<cuts.length;i+=2)r(Math.ceil(cuts[i-1]),y,Math.floor(cuts[i])-Math.ceil(cuts[i-1])+1,1,a)
+   }
+   path(a,...p,...p.slice(0,2))
+  }
+  function oval(x,y,w,h,a){
+   for(let j=-h;j<=h;j++){const d=Math.round(w*Math.sqrt(1-j*j/(h*h)));r(x-d,y+j,2*d+1,1,a)}
+  }
+  function orb(x,y,w,h,p){
+   oval(x,y,w,h,ink);oval(x,y,w-1,h-1,p[0]);oval(x-1,y-1,w-2,h-2,p[1])
+   if(w>3&&h>3){oval(x-1,y-2,w-3,h-3,p[2]);r(x-2,y-2,2,1,p[3])}
+   dot(x-1,y-2,white)
+  }
+  function band(x,y,w,h,p=gold){
+   r(x,y,w,h,ink);r(x+1,y+1,w-2,h-2,p[1]);r(x+2,y+1,w-5,h-2,p[2])
+   r(x+2,y+1,w-4,1,p[3]);r(x+3,y+1,2,h-2,p[4]);r(x+w-3,y+1,1,h-2,p[0])
+  }
+  function star(x,y,s,p){
+   const pts=[0,-1,.29,-.29,1,0,.29,.29,0,1,-.29,.29,-1,0,-.29,-.29]
+   const coords=k=>pts.map((v,i)=>(i%2?y:x)+Math.round(k*v))
+   poly(ink,...coords(s));poly(p[1],...coords(s-2));poly(p[3],...coords(s-3))
+   poly(p[2],x,y,x+s-3,y,x+2,y+2,x,y+s-3)
+   path(white,x,y-s+3,x,y,x-s+3,y)
+  }
+  function bottle(x,y,w,h,p){
+   band(x-4,y,9,7,bone);r(x-4,y+5,9,7,blue[0])
+   r(x-3,y+5,6,8,blue[3]);r(x-1,y+6,4,6,blue[1])
+   oval(x,y+10+h,w,h+2,ink);oval(x,y+10+h,w-1,h+1,blue[2])
+   oval(x,y+10+h,w-2,h,blue[0]);oval(x,y+10+h,w-3,h,blue[1])
+   oval(x-1,y+9+h,w-4,h-1,blue[2]);oval(x,y+12+h,w-2,h-2,p[0])
+   oval(x-1,y+11+h,w-3,h-3,p[1]);oval(x,y+8+h,w-3,2,p[2])
+   band(x-6,y+5,13,4)
+   path(white,x-w+2,y+10+h,x-w+2,y+8+h,x-w+5,y+5+h)
+   r(x+w-3,y+9+h,1,4,blue[3]);dot(x-3,y+h+7,white)
+  }
+  if(id===0){
+   poly(plum[1],18,19,21,7,26,3,32,2,30,10,24,14,23,12,22,16)
+   poly(plum[3],20,14,23,6,31,2,24,10,24,8)
+   path(white,18,18,25,8,30,4)
+   bottle(14,5,11,7,plum);star(14,24,5,gold)
+   r(8,30,13,1,plum[2])
+  }else if(id===1){
+   bottle(17,2,10,9,jade)
+   poly(bone[0],11,24,21,14,25,18,16,28)
+   poly(bone[3],11,23,21,13,24,17,15,26)
+   path(white,12,23,21,14);path(pink[1],15,19,20,23)
+   orb(18,21,3,3,pink);path(white,9,19,11,16);r(23,23,1,3,jade[3])
+  }else if(id===2){
+   path(gold[0],5,28,21,12,23,14,7,30,5,28)
+   for(let j=0;j<4;j++)path(gold[3-j],4+j,27,20+j,11)
+   for(let j=0;j<2;j++){
+    const x=8+j*4,y=25-j*4
+    poly(gold[2],x,y,x+5,y+4,x+7,y+2,x+2,y-2)
+    path(gold[4],x,y,x+4,y+3)
+   }
+   orb(23,12,9,9,gold);orb(23,12,6,6,jade);star(23,11,4,gold)
+   for(const [x,y] of [[13,9],[26,22],[29,4]])orb(x,y,3,3,pink)
+  }else if(id===3){
+   band(6,5,23,26,bone);band(7,3,23,24,pink);r(9,5,19,20,pink[0])
+   r(13,5,14,19,pink[1]);r(13,5,14,1,pink[3])
+   for(const y of [6,20])band(5,y,9,5)
+   path(gold[2],19,9,25,14,19,20,14,14,19,9);star(19,14,4,jade)
+   poly(pink[2],19,27,23,27,23,33,21,31,19,33)
+  }else if(id===4){
+   poly(steel[0],3,12,11,10,15,5,21,5,26,11,33,12,28,25,8,25)
+   poly(steel[1],4,13,12,11,15,6,21,6,24,11,31,13,28,16,20,13,8,18)
+   path(gold[3],4,13,9,22,17,19,26,22,31,13)
+   band(7,23,22,5);path(pink[2],8,22,18,19,27,22)
+   star(18,13,6,gold);orb(18,13,3,3,plum)
+   path(white,7,13,13,11,16,7,19,7)
+  }else if(id===5){
+   orb(18,7,5,5,gold);oval(18,7,2,2,ink)
+   orb(18,28,4,4,gold)
+   poly(gold[0],5,25,9,20,10,13,14,9,22,9,26,13,27,20,31,25)
+   poly(gold[2],6,24,11,18,11,13,15,10,20,10,23,14,24,20,27,24)
+   poly(gold[3],9,22,13,14,17,11,19,11,16,21)
+   path(white,11,20,14,13,17,11);r(22,14,1,5,gold[4])
+   band(4,23,28,5);r(10,20,17,2,pink[1]);r(13,20,6,1,pink[3])
+  }else if(id===6){
+   poly(bone[1],4,10,12,6,23,6,30,10,25,15,22,24,12,32,13,21,10,16)
+   poly(bone[3],6,10,22,9,22,18,18,25,13,31,15,20)
+   poly(white,10,11,18,12,18,21,14,28,15,19)
+   path(bone[0],24,14,21,23,15,28)
+   poly(gold[0],3,7,11,4,23,4,31,8,29,14,20,11,15,11,6,14)
+   path(gold[2],4,8,12,5,24,5,30,9,28,12,20,9,15,9,6,12,4,8)
+   path(white,5,8,13,5,20,5);orb(18,9,5,5,blue)
+  }else if(id===7){
+   oval(17,25,14,5,blue[1]);oval(16,24,13,4,blue[3])
+   poly(pink[1],6,24,15,5,20,5,28,24,17,27)
+   poly(pink[2],7,24,16,6,18,6,18,25,12,25)
+   for(const y of [11,19]){
+    const w=y===11?5:9
+    poly(bone[3],18-w,y,17,y+1,17+w,y,19+w,y+3,17,y+4,16-w,y+3)
+    r(18-w,y+1,4,3,white)
+   }
+   path(pink[3],15,7,18,7);r(10,28,13,1,white)
+  }else if(id===8){
+   orb(18,18,14,14,bone);orb(18,18,10,10,pink)
+   for(const k of [0,1,2,3,4,5,6,7]){
+    const x=18+Math.round(12*Math.cos(k*Math.PI/4)),y=18+Math.round(12*Math.sin(k*Math.PI/4))
+    path(bone[0],18,18,x,y);orb(x,y,3,3,gold)
+   }
+   orb(18,18,6,6,gold);orb(18,18,4,4,blue)
+  }else if(id===9){
+   band(11,4,14,9,gold);r(14,7,8,6,ink)
+   band(3,12,30,18,pink);r(5,17,25,10,pink[0]);r(6,18,23,8,pink[1])
+   band(3,10,30,8,blue);r(6,13,21,2,blue[3])
+   for(const x of [7,24])band(x,14,5,7)
+   poly(white,12,21,20,20,23,18,22,24,20,22,14,24,11,22);dot(14,21,ink)
+  }else if(id===10){
+   star(17,17,15,gold);orb(17,17,7,7,blue);star(17,17,5,jade)
+   star(26,7,5,jade);star(7,26,4,gold)
+  }else if(id===11){
+   orb(18,18,14,14,gold);orb(18,18,11,11,blue)
+   oval(17,17,8,8,gold[3]);oval(20,14,7,7,blue[0])
+   path(white,10,17,12,12,15,10);star(21,14,5,jade)
+   for(const x of [11,17,23])dot(x,29,white)
+  }else if(id===12){
+   orb(18,7,5,5,gold);oval(18,7,2,2,ink)
+   band(8,12,20,17,steel);r(10,14,16,11,blue[1]);r(12,15,12,10,jade[1]);r(14,16,8,9,jade[2])
+   star(18,19,7,gold);r(11,15,1,8,white);r(24,16,1,6,jade[3])
+   poly(gold[1],6,13,13,8,22,8,29,13);path(gold[3],7,13,14,9,21,9,27,13)
+   band(6,26,24,5);r(12,31,12,1,gold[0])
+  }else if(id===13){
+   star(18,17,15,jade)
+   oval(18,17,11,11,white);oval(18,17,10,10,gold[2]);oval(18,16,9,9,plum[0])
+   oval(17,15,8,8,steel[0]);path(jade[2],10,16,12,20,16,22);star(25,9,6,gold)
+   star(13,14,3,plum)
+  }else{
+   poly(gold[1],3,11,11,17,17,5,24,17,32,11,28,26,7,26)
+   poly(gold[3],4,13,11,19,17,6,24,19,31,13,27,23,9,23)
+   poly(gold[0],7,18,12,21,17,10,24,21,28,18,26,25,9,25)
+   for(const x of [5,30])orb(x,11,3,3,jade)
+   band(6,24,23,6);star(17,17,9,jade);orb(17,6,4,4,gold)
+   path(white,9,26,13,26);r(20,27,5,1,gold[4])
+  }
+  const pixels=c.getImageData(0,0,36,36).data
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]){
+   const x=i/4%36,y=Math.floor(i/144)
+   for(const [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1],[0,2]])if(!pixels[i+(dx+36*dy)*4+3])dot(x+dx,y+dy,ink)
+  }
+  return art
+ })
+}
+
+const $=s=>document.querySelector(s)
+const tank=new Image(),school=new Image(),portraits=new Image()
+portraits.src="PORTRAIT_PNG"
+let painted=true,inspect=0
+function illustration(canvas,i){
+ canvas.width=984;canvas.height=533
+ canvas.classList.add('painting')
+ canvas.getContext('2d').drawImage(portraits,0,i*533,984,533,0,0,984,533)
+}
+function inspectArt(i){
+ inspect=(i+3)%3
+ illustration($('#zoom canvas'),inspect)
+ $('#caption').textContent=species[inspect]+' · '+times[inspect]
+ if(!$('#zoom').open)$('#zoom').showModal()
+}
+
+tank.src="WATER_PNG"
+school.src="ATLAS_PNG"
+const prizes=relics()
+const species=['Kraken','Megalodon','Leviathan'],times=['Morning','Afternoon','Night'],tones=['#ff9db2','#ffc675','#77f2d4']
+const places=['Dawn reef','Sunken ruins','Crystal hollow']
+const lore=['He collects words in bottles. At dawn he opens one, lets the letters float out and waits for someone to guess the word.','The lunch bell sank with the ship. Ring it twice and a fin taller than the pier will cut through the afternoon sun.','When a star falls into the lake, Leviathan carries it back to the sky. Look for the trail of silver on the water.']
+const names=['Inkwell','Bottle mail','Coral key','Captain’s log','Captain’s hat','Lunch bell','Gilded tooth','Decoy fin','Driftwood helm','Lunchbox','Fallen star','Moon coin','Storm lantern','Eclipse','Tide crown']
+const quotes=['“He signed my menu. I’m still trying to read it.”','“The letter was addressed to me. Even the paw print was right.”','“Eight teeth on the key. One for each arm.”','“Turns out the captain was looking for a crew.”','“He took the hat. I kept the eight spare sleeves.”','“It rang once. He ate twice.”','“I found this in my lunchbox. I’m packing a bigger lunch.”','“He really thought I’d fall for a traffic cone.”','“He towed us home. I got to steer.”','“I brought two sandwiches. He ate the boat.”','“One star landed on the pier. It’s still warm.”','“I paid him a moon. He gave me change in starlight.”','“Lantern lit. Whiskers slightly fried.”','“The moon was under his chin the whole time.”','“We watched the sunrise together. He let me keep the crown.”']
+const kit=['Inkbrush rod','Shark tooth float','Storm lantern']
+const descriptions=['A violet trail of ink follows the line.','A little dorsal fin circles your bobber.','A soft lightning glow lights up the tank.']
+const progress=JOURNAL_PROGRESS
+const wins=i=>progress[i].filter(stamp=>stamp>=0).length
+const date=(i,j)=>{
+ const seconds=progress[i][j]
+ if(!seconds)return 'Earlier win'
+ const d=new Date(seconds*1000)
+ const time=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
+ return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' · '+time
+}
+const romans=['I','II','III','IV','V']
+let tide=JOURNAL_TIDE,step=Math.max(0,wins(tide)-1),view=0,tab=0
+const picked=()=>tide*5+step
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+function resize(){
+ const scale=Math.min(1.17,(innerWidth-8)/984,(innerHeight-8)/704)
+ $('main').style.transform='scale('+scale+')'
+ $('#scale').style.cssText='width:'+984*scale+'px;height:'+704*scale+'px'
+}
+window.onresize=resize
+resize()
+function pixels(c,text,x,y,s,light='#fff4cf',dark='#ffc064',shadow='#83402e'){
+ const g=c.getContext('2d')
+ for(const [n,ch] of [...text].entries()){
+  const mask=alphabet[ch]
+  for(let v=0;v<7;v++)for(let u=0;u<5;u++)if(parseInt(mask.slice(v*2,v*2+2),16)&(16>>u)){
+   const a=x+(n*6+u)*s,b=y+v*s
+   if(shadow){g.fillStyle=shadow;g.fillRect(a,b+s,s,s)}
+   g.fillStyle=v<4?light:dark;g.fillRect(a,b,s,s)
+  }
+ }
+}
+function title(c,text,s){
+ c.width=(text.length*6-1)*s;c.height=8*s
+ pixels(c,text,0,0,s)
+}
+title($('#logo'),'DESKPOND',3)
+function bitmap(w,h){
+ const canvas=document.createElement('canvas')
+ canvas.width=w;canvas.height=h
+ return canvas
+}
+const grain=bitmap(150,150),ng=grain.getContext('2d')
+for(let i=0;i<3200;i++){ng.fillStyle=i%8===0?'#924516':'#c0975e';ng.fillRect(i*53%150,Math.floor(i*i*.0079)%150,i%5===0?2:1,1)}
+document.body.style.setProperty('--noise','url('+grain.toDataURL()+')')
+function swimmer(g,id,t,x,y,w){
+ const frame=id*48+Math.floor((t*.38%1)*48)
+ g.drawImage(school,frame%8*256,Math.floor(frame/8)*160,256,160,Math.round(x-w/2),Math.round(y-w*5/16),w,Math.round(w*5/8))
+}
+const faces=[]
+function sparkle(g,x,y,l,col){
+ x=Math.round(x);y=Math.round(y)
+ g.fillStyle=col;g.fillRect(x-l,y,l*2+1,1);g.fillRect(x,y-l,1,l*2+1)
+ if(l>=3){g.fillRect(x-1,y-1,3,3);g.fillStyle='#fffedf';g.fillRect(x,y,1,1)}
+}
+function marine(g,i,t,w,h,size){
+ g.imageSmoothingEnabled=false
+ g.drawImage(tank,0,[0,965,482][i],1086,482,0,0,w,h)
+ g.fillStyle='#07112740';g.fillRect(0,0,w,h)
+ for(let j=0;j<26;j++){
+  const phase=t*.38*2*Math.PI
+  const x=(j*173.7+w/3+Math.cos(phase+j)*3)%w,y=h-(j*37+t*.38*h)%h
+  if(j%3===0)sparkle(g,x,y,Math.round(1.55+Math.sin(j+phase)), '#fff6bcba')
+  else {g.fillStyle='#a4fffc88';g.fillRect(Math.floor(x),Math.floor(y),2,2)}
+ }
+ swimmer(g,i,t,w/2,h*.495+Math.sin(t*.38*2*Math.PI)*3,size)
+ g.imageSmoothingEnabled=false
+}
+
+function selectors(){
+ return '<div class="selectors">'+species.map((name,i)=>'<button data-tide="'+i+'" class="'+(i===tide?'on':'')+'" style="--tone:'+tones[i]+'" aria-pressed="'+(i===tide)+'"><img alt="" src="'+faces[i]+'">'+name+'</button>').join('')+'</div>'
+}
+const icons=prizes.map(p=>p.toDataURL())
+function trophy(id,shelf=false){
+ const i=Math.floor(id/5),j=id%5,owned=j<wins(i)
+ const img='<img alt="" src="'+icons[id]+'">'
+ const props=' data-prize="'+id+'" aria-label="'+species[i]+' '+(owned?names[id]:'locked trophy '+(j+1))+'" aria-pressed="'+(id===picked())+'"'
+ return '<button'+props+' class="'+(shelf?'stand':'step')+(owned?'':' locked')+(id===picked()?' on':'')+'">'+(shelf?img:'<span class="slot">'+img+'</span>'+romans[j])+'</button>'
+}
+const line=i=>Array.from({length:5},(_,j)=>i*5+j)
+function journal(){
+ const i=tide,id=picked(),count=wins(i),caught=count===5,owned=step<count
+ const note=owned?quotes[id]:'Win “'+chapters[i][step][0]+'” to uncover this keepsake.'
+ const log=line(0).slice(0,count).reverse()
+ const history=!count ? '<p>Look for a boss ripple '+['in the morning','in the afternoon','at night'][i]+'. Each win adds a trophy here.</p>' : log.map(j=>'<button data-prize="'+(i*5+j)+'" class="row '+(step===j?'selected':'')+'" style="width:100%"><span>'+date(i,j)+'</span><span>'+chapters[i][j][0]+'</span></button>').join('')
+ return `<div class="frame book">
+ <article class="paper left">
+ <div class="row"><span class="tag">Boss journal &nbsp; / &nbsp; 0${i+1}</span><div class="navs"><button class="arrow" data-tide="${(i+2)%3}" aria-label="Previous boss">‹</button><button class="arrow" data-tide="${(i+1)%3}" aria-label="Next boss">›</button></div></div>
+ <figure class="art"><canvas id="portrait" width="384" height="208" aria-label="${species[i]} in ${places[i]}"></canvas></figure>
+ <div class="row"><h1>${species[i]}</h1><span class="status">${caught?'Captured':count+' / 5 wins'}</span></div>
+ <p class="story">${lore[i]}</p>${selectors()}
+ </article>
+ <article class="paper right">
+ <div class="ribbon">${romans[i]}</div>
+ <div class="tag">${times[i]} &nbsp; / &nbsp; ${count} of 5 wins</div>
+ <h2>Victory trophies</h2>
+ <div class="steps">${line(i).map(j=>trophy(j)).join('')}</div>
+ <section class="note pair"><div class="${owned?'':'locked'}"><img class="big" src="${icons[id]}" alt=""></div><div>
+ <div class="tag">${owned?date(i,step):'Still hidden'}</div><h3>${owned?names[id]:'Locked trophy'}</h3><p>${note}</p></div></section>
+ <div class="tabs">${['History ('+count+')','Gear','Aquarium'].map((name,j)=>'<button class="'+(tab===j?'on':'')+'" data-tab="'+j+'">'+name+'</button>').join('')}</div>
+ <div class="history">${tab===0?history:tab===1?'<p>'+kit[i]+' · '+(caught?'Earned':'Win all five encounters')+'</p><p>'+descriptions[i]+'</p>':'<p>'+['He slips behind the wreck and peeks out of a porthole.','He chases the school, then slows to let the little ones catch up.','If you’ve caught the fishing cat, they can ride together.'][i]+'</p>'}</div>
+ <div class="action"><button class="btn wood" data-view="1">Trophy case</button>${caught?'<button class="btn gold" data-view="2">View card ›</button>':step===count?'<button class="btn gold" data-tide="'+((i+1)%3)+'">Next boss ›</button>':'<button class="btn gold" data-prize="'+(i*5+count)+'">Next trophy ›</button>'}</div>
+ </article>
+ <div class="rings">${'<b></b>'.repeat(7)}</div>
+ </div>`
+}
+function cabinet(){
+ const id=picked(),owned=step<wins(tide)
+ return `<div class="frame case">
+ <div class="row"><div><div class="tag">Deskpond &nbsp; / &nbsp; collection</div><h1><canvas id="heading" aria-label="Trophy case"></canvas></h1></div>
+ <div style="font-size:18px;color:#ffd177">${wins(0)+wins(1)+wins(2)} / 15 collected</div></div>
+ <div class="shelves">${species.map((n,i)=>'<section class="shelf"><h3 style="color:'+tones[i]+'">'+n+' · '+wins(i)+'/5</h3><div class="steps">'+line(i).map(j=>trophy(j,true)).join('')+'</div></section>').join('')}</div>
+ <section class="detail"><canvas id="jar" width="152" height="124" style="width:288px" aria-label="Trophy display"></canvas>
+ <div class="tag" style="color:${tones[tide]}">${species[tide]} &nbsp; / &nbsp; ${romans[step]}</div>
+ <h2>${owned?names[id]:'Locked trophy'}</h2>
+ <p>${owned?quotes[id]:'Win encounter '+romans[step]+' against '+species[tide]+' to reveal this trophy.'}</p>
+ <button class="btn gold" data-view="0">Journal entry ›</button>
+ </section></div>`
+}
+function dome(c,t){
+ const g=c.getContext('2d'),col=tones[tide],id=picked()
+ g.imageSmoothingEnabled=false;g.clearRect(0,0,152,124)
+ function r(x,y,w,h,a){g.fillStyle=a;g.fillRect(x,y,w,h)}
+ const light=g.createRadialGradient(76,63,4,76,63,63)
+ light.addColorStop(0,col+'66');light.addColorStop(1,col+'00')
+ r(0,0,152,124,light)
+ for(let y=0;y<88;y++){
+  const x=y<43?Math.round(Math.sqrt(43**2-(43-y)**2)):43
+  r(76-x,8+y,2*x+1,1,'#5ea6ff15')
+  for(const s of [-1,1]){
+   r(76+s*x,8+y,1,1,'#97cfe3')
+   r(76+s*x-s*2,8+y,1,1,'#e3ffff42')
+   if(y>9&&y<35&&s<0 || y>48&&y<68&&s>0)r(76+s*x-s*5,8+y,3,1,'#c3fcff54')
+  }
+ }
+ for(let i=0;i<15;i++)sparkle(g,17+i*47%118,20+i*19%69,Math.max(0,Math.floor(1.5+Math.sin(t*2+i)*1.6)),i%2?col:'#ffd976')
+ g.save()
+
+ if(step<wins(tide))g.drawImage(prizes[id],40,16+Math.round(2*Math.sin(t*2)),72,72)
+ else {r(66,50,21,17,'#eaa552');r(70,40,13,13,'#ffe0a1');r(73,44,7,7,'#1b213e');r(75,55,4,7,'#452437')}
+ g.restore()
+ for(const [x,y,w,h,color] of [[30,92,93,15,'#100f21'],[27,94,99,5,'#0e1025'],[31,93,91,2,'#ffeaa3'],[29,95,95,2,'#ffba56'],[32,98,89,7,'#633238'],[35,99,83,2,'#a55737'],[27,105,99,5,'#140e20'],[28,105,97,2,'#e98b45'],[23,109,107,2,'#411e27'],[22,111,109,2,'#080d24']])r(x,y,w,h,color)
+ for(let x=41;x<118;x+=9)r(x,98,2,6,'#462437')
+ sparkle(g,76,101,6,'#ffcc58')
+}
+function cardroom(){
+ const owned=wins(tide)===5
+ return `<div class="frame cardroom"><canvas id="card" width="320" height="400" aria-label="Boss capture card"></canvas>
+ <section class="controls"><div class="tag">Boss journal &nbsp; / &nbsp; Capture cards</div>
+ <h1>${species[tide]}</h1>${selectors()}
+ <p>${owned?(progress[tide][4]?'Captured on '+date(tide,4):'Captured')+'<br>Five victories · '+names[5*tide+4]:wins(tide)+' of 5 wins. Complete all five encounters to earn this card.'}</p>
+ <button class="btn gold" data-view="0">Back to journal</button>
+ </section></div>`
+}
+function paintCard(c,t){
+ const g=c.getContext('2d'),col=tones[tide],owned=wins(tide)===5
+ const r=(x,y,w,h,a)=>{g.fillStyle=a;g.fillRect(x,y,w,h)}
+ r(0,0,320,400,'#0d1125')
+ for(const [inset,a] of [[3,'#915031'],[5,'#ffe29d'],[7,'#311e31'],[10,'#d0853d'],[11,'#121733']])r(inset,inset,320-inset*2,400-inset*2,a)
+ g.save();g.translate(12,12);g.beginPath();g.rect(0,0,296,376);g.clip()
+ g.save();g.translate(0,67);marine(g,tide,t,296,187,274);g.restore()
+ for(const y of [0,220]){
+  const shade=g.createLinearGradient(0,y,0,y+47)
+  shade.addColorStop(0,y?'#0f173000':'#0f1730');shade.addColorStop(1,y?'#0f1730':'#0f173000')
+  r(0,y,296,47,shade)
+ }
+ g.restore()
+ function centered(text,y,s,fg,bg){pixels(c,text,Math.round((320-(text.length*6-1)*s)/2),y,s,fg,bg)}
+ centered('DESKPOND',27,2)
+ centered(species[tide].toUpperCase(),53,4,'#fffbde',col)
+ for(const x of [12,307])for(const y of [12,387])sparkle(g,x,y,8,'#ffd276')
+ for(const x of [37,283])sparkle(g,x,36,4,col)
+ const w=wins(tide)
+ for(let j=0;j<5;j++){
+  g.save();if(j>=w)g.globalAlpha=.2
+  const x=23+j*56
+  r(x,250,50,50,'#a46a41');r(x+1,251,48,48,'#101b35')
+  g.drawImage(prizes[tide*5+j],x+2,252,46,46);g.restore()
+ }
+ centered(owned?'CAPTURED':'IN PROGRESS',318,2,col,col)
+ g.textAlign='center';g.fillStyle='#fff2c8';g.font='bold 13px monospace'
+ g.fillText(w+' / 5 WINS'+(owned&&progress[tide][4]?'   ·   '+date(tide,4).toUpperCase():''),160,353)
+ g.fillStyle='#b2c5da';g.font='bold 10px monospace';g.fillText('DESKPOND.APP',160,375)
+}
+function draw(t){
+ if(view===0&&!painted)marine($('#portrait').getContext('2d'),tide,t,384,208,320)
+ if(view===1)dome($('#jar'),t)
+ if(view===2)paintCard($('#card'),t)
+}
+function display(){
+ const selected=document.activeElement
+ const key=selected?.dataset?Object.entries(selected.dataset)[0]:null
+ $('nav').innerHTML=['Journal','Trophies','Cards'].map((s,i)=>'<button data-view="'+i+'" aria-pressed="'+(view===i)+'">'+s+'</button>').join('')
+ $('#panel').innerHTML=[journal,cabinet,cardroom][view]()
+ $('#compare').hidden=view!==0
+ $('#compare').textContent=painted?'Watch them swim':'Show portrait'
+ if(view===0){
+  const face=$('#portrait')
+  if(painted)illustration(face,tide)
+  face.tabIndex=0;face.role='button';face.title='View full-size artwork'
+  face.onclick=()=>inspectArt(tide)
+  face.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();inspectArt(tide)}}
+ }
+ if(view===1)title($('#heading'),'TROPHY CASE',4)
+ if(view===0&&tab===0) $('.history').scrollTop=27*Math.max(0,wins(tide)-step-2)
+ if(key&&selected.tagName==='BUTTON'&&!selected.isConnected){
+  const match=[...document.querySelectorAll('[data-'+key[0]+']')].find(b=>b.dataset[key[0]]===key[1]&&b.className.split(' ')[0]===selected.className.split(' ')[0])
+  if(match)match.focus({preventScroll:true})
+ }
+ draw(performance.now()/1000)
+}
+function requestExit(){
+ if($('#zoom').open){$('#zoom').close();return}
+ if(window.webkit?.messageHandlers?.leave)window.webkit.messageHandlers.leave.postMessage('leave')
+ else window.chrome?.webview?.postMessage('leave')
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('#zoom').open){e.preventDefault();requestExit()}
+})
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ if(b.id==='return'){requestExit();return}
+ if(b.id==='compare')painted=!painted
+ if(b.id==='closeArt'){$('#zoom').close();return}
+ if(b.id==='next'||b.id==='prev'){inspectArt(inspect+(b.id==='next'?1:-1));return}
+ const d=b.dataset
+ if(d.view!==undefined)view=Number(d.view)
+ if(d.tide!==undefined){tide=Number(d.tide);step=Math.max(0,wins(tide)-1);tab=0}
+ if(d.prize!==undefined){tide=Math.floor(d.prize/5);step=Number(d.prize)%5;tab=0}
+ if(d.tab!==undefined)tab=Number(d.tab)
+ display()
+})
+let last=0
+function animate(t){
+ if(!(view===0&&painted)&&!motion.matches&&!document.hidden&&t-last>=1000/30){draw(t/1000);last=t}
+ requestAnimationFrame(animate)
+}
+Promise.all([tank.decode(),school.decode(),portraits.decode()]).then(()=>{
+ for(let i=0;i<3;i++){
+  const c=bitmap(96,60)
+  c.getContext("2d").imageSmoothingEnabled=false
+  swimmer(c.getContext('2d'),i,.45,48,30,96)
+  faces.push(c.toDataURL())
+ }
+ display();requestAnimationFrame(animate)
+})
+</script>
+</html>

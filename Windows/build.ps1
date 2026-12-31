@@ -6,6 +6,16 @@ dotnet build Windows/Deskpond.csproj -c Release -o $dir
 if ($LASTEXITCODE) { throw 'Build failed' }
 $zip = "build/Deskpond-$version-Windows-x64-preview.zip"
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
+if ((Get-Item $zip).Length -gt 64MB) { throw 'Windows ZIP exceeds the 64 MiB limit in installed updaters' }
+$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+try {
+    if (($archive.Entries | Measure-Object Length -Sum).Sum -gt 128MB) { throw 'Unpacked update exceeds 128 MiB' }
+    foreach ($entry in $archive.Entries) {
+        if ($entry.FullName.Replace('\','/') -cnotmatch '\A(?:Deskpond\.exe(?:\.config)?|LICENSE|NOTICE|Assets/[a-zA-Z0-9_-]+\.(?:png|bin|m4a|wav))\z') {
+            throw "Installed updaters reject $($entry.FullName)"
+        }
+    }
+} finally { $archive.Dispose() }
 $check = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 Expand-Archive $zip $check
 New-Item -ItemType Directory -Force build/screens | Out-Null

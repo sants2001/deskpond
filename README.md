@@ -13,7 +13,7 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 | Play for free | Requirements |
 | --- | --- |
 | [Download for Mac · DMG](https://deskpond.app/download/mac) | macOS 13 or later, Intel or Apple silicon |
-| [Get it on the Microsoft Store](https://apps.microsoft.com/detail/9NNHT70FHDG8) | Windows 10 or 11, x64 |
+| [Download for Windows · ZIP](https://deskpond.app/download/windows) | Windows 10 or 11, x64 |
 
 Free · Single player · [Code signing policy](https://deskpond.app/support#code-signing-policy) · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
@@ -23,9 +23,23 @@ Free · Single player · [Code signing policy](https://deskpond.app/support#code
 
 **Mac** · Quit any older copy. Open the signed, notarized disk image, drag Deskpond to Applications, then eject the disk image. Launch Deskpond from Applications.
 
-**Windows** · The Microsoft Store handles installation and updates. Prefer a standalone copy? [Windows ZIP and installation help](https://deskpond.app/support#windows-zip).
+**Windows** · Extract the full ZIP before opening Deskpond.exe. The ZIP is unsigned and Windows may show a warning. [Installation help](https://deskpond.app/support#windows-zip) · [Signed Microsoft Store edition](https://apps.microsoft.com/detail/9NNHT70FHDG8) (earlier version).
 
-## What's new in [1.13.3](https://github.com/sants2001/deskpond/releases/tag/v1.13.3)
+## Deskpond 2.0
+
+<p align="center"><img src="Media/kraken.png" width="840" alt="The fishing cat faces the Kraken at the blossom pier"></p>
+
+A rare ripple can start a longer encounter. Solve the Kraken’s sea word in the morning, answer Megalodon’s rhythm in the afternoon or save up for Starfall against Leviathan at night. After five wins against a boss, its little counterpart can swim in your aquarium.
+
+<p align="center"><img src="Media/lake.png" width="38%" alt="Fishing at the new home pier"> <img src="Media/clownProgress.png" width="38%" alt="Costume progress by species"></p>
+
+The optional **Leaderboard** counts new regular catches once you join. A maximum-size Common earns 110 points, enough to beat a medium Rare at 80. Ties share a rank. The Friends view filters Global to mutual friends. Offline catches sync to their original UTC day when you reconnect. Bosses, practice and your existing collection stay out. Switch between Today, This week and All time to compare points, catches, rarity and records by species.
+
+Choose **My profile → Share aquarium** to let mutual friends see an animated snapshot. Select a friend’s name and choose **Visit aquarium** to see their last shared tank. Update or stop sharing whenever you like.
+
+<p align="center"><img src="Media/boss-aquarium.png" width="720" alt="The small Kraken, Megalodon and Leviathan swimming together"></p>
+
+## Fishing at your desk
 
 - Tap the cat on the dock for a wink, a heart or a hat toss. Watch the upper right during a cast to see how your fishing buddy takes a win or an empty hook.
 - Morning, afternoon and night have their own music, as does each of the four minigames. Set music and effects separately, or turn on **Aquarium Music** while you work.
@@ -97,15 +111,15 @@ Watch what happens around the wreck. Small fish can slip under the hull for a fe
 <details>
 <summary><strong>Collection, scores and privacy</strong></summary>
 
-- Discover 105 fish and aquatic creatures in morning, afternoon and night pools. The pools change at 5 AM, noon and 6 PM local time. Sizes, rarity and behavior are stylized for play.
+- Discover 106 fish and aquatic creatures in morning, afternoon and night pools. The pools change at 5 AM, noon and 6 PM local time. Sizes, rarity and behavior are stylized for play.
 - Five rarity tiers change the difficulty. Best scores are separate for each game, rarity and practice mode.
-- Your collection, scores, settings and tank layouts stay on your computer. There is no account, telemetry or online leaderboard. The app uses pointer position and display bounds to place ripples and fade the glass. It does not capture the screen.
+- Your collection, scores, settings and tank layouts stay on your computer. Leaderboard results sync after you join. Tank sharing is a separate choice. The app uses pointer position and display bounds to place ripples and fade the glass. It does not capture the screen.
 
 </details>
 
 ## Code signing policy
 
-Deskpond is applying for free Windows code signing through [SignPath.io](https://signpath.io/) with a certificate issued to [SignPath Foundation](https://signpath.org/). No standalone installer has been signed by the Foundation. The Microsoft Store handles signing for its package. The direct Windows preview ZIP is unsigned.
+The Microsoft Store handles signing for its package. The direct Windows preview ZIP is unsigned.
 
 - **Committer, reviewer and signing approver** · [@sants2001](https://github.com/sants2001). Contributors outside this role must have their changes reviewed. Multi-factor authentication is required for GitHub and SignPath access by the signing team.
 - **Build and approval** · Each signing request requires manual approval. Review the public source revision and build scripts, verify product name and version, and check the [Windows installer tests](.github/workflows/windows-installer.yml) on GitHub-hosted runners before approving. Only Deskpond releases from the public repository qualify.
@@ -113,7 +127,7 @@ Deskpond is applying for free Windows code signing through [SignPath.io](https:/
 
 ## Windows privacy
 
-Deskpond for Windows works offline without a player account. It has no ads, analytics or telemetry. Version checks in Windows ZIP builds request the same public release list at deskpond.app for everyone. Earlier versions use deskpond.vercel.app. Approving an update downloads the Windows ZIP from GitHub. The host receives standard connection information, including your IP address. No save data, player ID or gameplay is sent. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
+Deskpond for Windows works offline without a player account. Joining the optional leaderboard shares your nickname, a random profile key and new catch results with the service. Players see your nickname, badge, border, points and fish records. Only mutual friends can visit your aquarium if you choose to share a snapshot. [How to manage your data](https://deskpond.app/privacy#daily). Delete your board profile before clearing local saves. It has no ads, analytics or telemetry. Version checks in Windows ZIP builds request the same public release list at deskpond.app for everyone. Earlier versions use deskpond.vercel.app. Approving an update downloads the Windows ZIP from GitHub. The host receives standard connection information, including your IP address. Update checks send no save data, player ID or gameplay. You can turn off **Check Automatically** in the tray menu. Microsoft Store packages do not make this request.
 
 Deskpond checks the pointer position and available desktop space to place ripples. It uses the local clock for fishing pools, quiet hours and catch times. It does not record your screen or track what you do in other apps.
 

@@ -41,11 +41,16 @@ partial class Deskpond {
             }
         } finally {Directory.Delete(root,true);}
     }
-    void Capture(View v,string name) {
+    void Capture(View v,string name,bool virtualScreen=false) {
         v.InvalidateVisual();v.Shell.UpdateLayout();
         v.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
-        var image=new RenderTargetBitmap((int)v.W,(int)v.H,96,96,PixelFormats.Pbgra32);
-        image.Render(v);
+        double w=virtualScreen?v.Shell.Width:v.ActualWidth,h=virtualScreen?v.Shell.Height:v.ActualHeight;
+        var image=new RenderTargetBitmap((int)Math.Ceiling(w),(int)Math.Ceiling(h),96,96,PixelFormats.Pbgra32);
+        if(virtualScreen) {
+            var scene=new DrawingVisual();
+            using(var dc=scene.RenderOpen())v.DrawAt(dc,w,h);
+            image.Render(scene);
+        } else image.Render(v);
         var pixels=new byte[image.PixelWidth*image.PixelHeight*4];
         image.CopyPixels(pixels,image.PixelWidth*4,0);
         if(pixels.Distinct().Count()<20) throw new InvalidOperationException(name+" blank");
@@ -66,8 +71,8 @@ partial class Deskpond {
             }
             if(bubbles.Score!=500) throw new Exception("Perfect bubbles");
         }
-        foreach(int mode in new[]{0,3}) foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) {
-            var round=new Encounter(new Save{Rod=rod},mode,tier){Size=1};
+        foreach(int mode in new[]{0,3}) foreach(int rod in new[]{0,1,2,6}) for(int tier=0;tier<5;tier++) for(int current=0;current<3;current++) {
+            var round=new Encounter(new Save{Rod=rod},mode,tier){Current=current,Size=1};
             for(int spin=0;spin<5;spin++) {
                 double width=round.TimingWindow,beat=round.Beat,line=round.TimingPerfect;
                 if(2*line*beat/34<1.0/60) throw new Exception("Timing too fast for 60 Hz");
@@ -94,6 +99,13 @@ partial class Deskpond {
         }
     }
     void Check() {
+        for(int tide=0;tide<3;tide++) {
+            var html=BossPage(tide);
+            if(!html.Contains("native&amp;boss="+tide+"&amp;")||!html.Contains("data:image/png;base64,")||html.Contains("'cast.wav'")||
+                html.Contains("'BossEffects.wav'")||!html.Contains("const hearts=3")||
+                !html.Contains("chrome.webview")||html.Contains("&amp;wardrobe=")||!html.Contains("data:audio/mpeg;base64,")||html.Contains(".mp3'"))
+                throw new InvalidDataException("Incomplete offline boss preview");
+        }
         TimingChecks();
         File.WriteAllText("test.txt","Deskpond Windows x64\n");
         var mix=new Save();
@@ -106,7 +118,7 @@ partial class Deskpond {
         Require(GameThemes.SequenceEqual(new[]{"Rings","Chase","Bubbles","Dial"})&&
             GameThemes.All(name=>File.Exists(Asset(name+".m4a"))),"Four minigame themes");
         Require(Environment.Is64BitProcess&&tray.Visible&&home.IsVisible,"Startup and tray");
-        Require(Enumerable.Range(0,105).All(i=>Sprite(i).PixelWidth==204)&&Catalog.Fish.Length==105,"105 species");
+        Require(Enumerable.Range(0,Catalog.Fish.Length).All(i=>Sprite(i).PixelWidth==204)&&Catalog.Fish.Length>=106,"Species portraits");
         Require(Enumerable.Range(0,1000).GroupBy(Encounter.Rarity).Select(g=>g.Count()).SequenceEqual(new[]{520,280,140,50,10}),"Rarity distribution");
         Require(Encounter.Pool(4)==2&&Encounter.Pool(5)==0&&Encounter.Pool(12)==1&&Encounter.Pool(18)==2,"Pool edges");
         Require(Enumerable.Range(0,4).Select(i=>RandomGame()).Distinct().Count()==4,"Game mix");
@@ -122,6 +134,7 @@ partial class Deskpond {
         foreach(var invalid in new[]{"1.14","2.0.0-beta","1.0.0/other","1.2.3.4"}) {
             try { Newer(invalid,Save.Version);throw new Exception("Invalid release accepted"); } catch(FormatException) {}
         }
+        available=json.Deserialize<Feed>("{\"windows\":{\"version\":\"1.14.3\"}}").windows.version;
 #if DESKPOND_INSTALLER
         Require(storeBuild && Packaged(), "Installer keeps ZIP updates disabled");
 #endif
@@ -129,7 +142,6 @@ partial class Deskpond {
 #if DESKPOND_STORE
         CheckStoreUpdates();
 #endif
-        available="1.13.4";
         Capture(home,"Update");
         available=null;
         Capture(home,"Lake");
@@ -187,21 +199,26 @@ partial class Deskpond {
         Capture(game,"Rings");Tap(r.Target);r.Pause=.001;now=-1;Tick();
         Require(ended&&s.Coins>0&&s.Book.Count==1,"Packaged catch, payout and journal");
         Require(Theme(12)=="Afternoon","Results music");
+        Capture(game,"Reeling");
+        Require(LiftAge(.4)==0 && LiftAge(RevealAt)>.8,"Live pier leads result");
+        cornerResult=now-1.65;
         Capture(game,"Catch");
-        Require(CornerArt.Sheet.PixelWidth==2496&&CornerArt.Sheet.PixelHeight==2112&&CornerFrames.Pose.GetLength(0)==96,"Cat reactions for all tides");
-        cornerResult=now-.65;
+        cornerResult=now-1.52;
         Capture(corner,"CornerCatch");
         int prior=r.Score;
         r.Score=0;
-        cornerResult=now-.9;
         Capture(corner,"CornerEmpty");
         r.Score=prior;
-        cornerResult=now-1.51;
-        Tick();
+        Require(emptySheet.PixelWidth==2080&&emptySheet.PixelHeight==792,"Empty hook sheet");
+        SyncCorner();
+        Require(corner.IsVisible,"Live pier holds the catch");
+        cornerResult=now-FinishAt-.01;
+        SyncCorner();
         Require(!corner.IsVisible,"Result panel fades out");
         s.Coins=50000;
         for(int i=0;i<23;i++) if(!s.Equip(i)) throw new Exception("Shop "+i);
         s.Decor=new System.Collections.Generic.List<int>{11,13,16};s.Scene=19;
+        s.Automatic=false;
         s.Lineup=new System.Collections.Generic.List<int>{2,10,14,23,32};
         for(int i=0;i<5;i++) s.Book.Add(new Catch{Id=i,MM=100,Date=DateTime.Now});
         s.Write();var saved=Save.Load();
@@ -252,11 +269,12 @@ partial class Deskpond {
         Capture(tank,"Aquarium");
         s.Lineup=new System.Collections.Generic.List<int>{2,72,14,13,18,86};
         for(int i=0;i<120;i++){now+=.04;Swim(.04);}
-        Require(school.All(f=>f.Cycle!=null&&f.Cycle.Frame(-.5).PixelWidth==240&&f.Cycle.Frame(0)==f.Cycle.Frame(2*Math.PI)),"Swim cycles and reverse gait");
+        Require(school.All(f=>f.Cycle!=null&&f.Cycle.Frame(-.5).PixelWidth==(f.Cycle.Crisp?160:240)&&f.Cycle.Frame(0)==f.Cycle.Frame(2*Math.PI)),"Swim cycles and reverse gait");
         Require(school.Where(f=>f.Bed).All(f=>f.Y>=210)&&school.Single(f=>f.Sideways).Face==-1,"Crab orientation and floor contact");
         Capture(tank,"Swimmers");
         Interact(false);Capture(tank,"Glass");
         Require(tank.IsVisible&&!interactive,"Silent aquarium and click-through toggle");
         ToggleTank();Close();
+        CheckParity();
     }
 }

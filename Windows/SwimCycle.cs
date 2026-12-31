@@ -9,9 +9,19 @@ sealed class SwimCycle {
     readonly BitmapSource[] frames=new BitmapSource[40];
     readonly int[] source=new int[204*132];
     readonly int rig;
-    public SwimCycle(int id) {
+    public readonly bool Crisp;
+    readonly BitmapSource sheet;
+    public SwimCycle(int id,bool dressed=false) {
+        if(id>=View.AtlasCount) { Crisp=true;sheet=View.Reef(id,dressed);return; }
+        Crisp=Array.IndexOf(PrivateArt.PixelIds,id)>=0 || (dressed && Array.IndexOf(PrivateArt.Scenes,id)>=0);
+        if(Crisp) {
+            sheet=View.Load("Cycle"+id+(dressed?"Outfit":"")+".png");
+            return;
+        }
         rig=mesh[id];
-        var sprite=new FormatConvertedBitmap(View.Sprite(id),PixelFormats.Pbgra32,null,0);
+        var pixels=View.Sprite(id);
+        if(dressed) pixels=View.Outfit(id);
+        var sprite=new FormatConvertedBitmap(pixels,PixelFormats.Pbgra32,null,0);
         sprite.CopyPixels(source,204*4,0);
     }
 
@@ -23,8 +33,13 @@ sealed class SwimCycle {
     public BitmapSource Frame(double phase) {
         int index=((int)Round(phase*20/PI)%40+40)%40;
         if(frames[index]!=null) return frames[index];
+        if(Crisp) {
+            int w=sheet.PixelWidth/8,h=sheet.PixelHeight/5;
+            var pose=new CroppedBitmap(sheet,new System.Windows.Int32Rect(index%8*w,index/8*h,w,h));
+            pose.Freeze();return frames[index]=pose;
+        }
         var output=new int[240*180];
-        int start=Catalog.Fish.Length+(rig*40+index)*41*31*2;
+        int start=View.AtlasCount+(rig*40+index)*41*31*2;
         for(int y=0;y<180;y++) {
             int row=start+y/6*82;
             for(int x=0;x<240;x++) {

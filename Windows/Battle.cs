@@ -5,6 +5,9 @@ using static View;
 using static System.Math;
 
 partial class Deskpond {
+    void DrawFloat(View v,double x,double y) {
+        v.D.DrawImage(View.FloatSprite(s.Float),new Rect(x-11,y-11,22,22));
+    }
     void Battle() {
         var v=game;
         v.Background(19,.56);
@@ -19,15 +22,16 @@ partial class Deskpond {
         v.Text(r.Mode==1?(5-r.Age).ToString("0.0")+"s":Min(5,r.Attempt+1)+"/5",336,12,14,White,1);
         if(ended) {
             bool win=r.Score>=r.Goal;
-            v.Fish(r.Id,87,101,134);
-            v.Text(win?Catalog.Fish[r.Id].Name:"Got away",168,55,20,win?Gold:White);
-            v.Text((r.Practice?"Practice":win?Length(r.MM):"Try another ripple")+(earned>0?"    +"+earned+" coins":""),168,85,15,Mint);
-            v.Text(r.Score==500?"Perfect 500!":Encounter.Games[r.Mode],168,111,14,Soft);
-            v.Button(r.Practice?"Play again":"Journal",20,155,180,38,()=>{if(r.Practice)Start(r.Mode,r.Tier);else{Open(1);tab=r.Id/35;row=r.Id%35/5;}},Blue);
-            v.Button("Done",208,155,180,38,Close,Mint);return;
+            if(now-cornerResult<RevealAt) {
+                v.Text("Reeling in…",204,78,22,Honey,1);
+                v.Text("Watch the live pier",204,115,15,White,1);
+                return;
+            }
+            RoundSummary(win);return;
         }
         frame=r.Snapshot();
         if(r.Practice) v.Text("PRACTICE",17,40,10,Mint);
+        if(r.Current>0) v.Text(Save.Currents[r.Current],361,40,12,Gold,2);
         var p=r.Target;
         bool perfect=r.Mode==0&&Abs(r.Offset)<=r.TimingPerfect;
         string hint;
@@ -45,7 +49,7 @@ partial class Deskpond {
             v.Line(r.Lure.X-18,0,r.Lure.X,r.Lure.Y,White);
             v.Fish(r.Id,p.X,p.Y,72);
             v.Dot(r.Lure.X,r.Lure.Y,r.Radius,r.OnFish?Mint:Gold,3);
-            v.Bobber(r.Lure.X,r.Lure.Y,FloatColor);
+            DrawFloat(v,r.Lure.X,r.Lure.Y);
             hint=r.Started?"Stay on the fish   "+r.Tracked.ToString("0.00")+"s":"Hold and drag onto the fish";
             break;
         case 2:
@@ -57,6 +61,9 @@ partial class Deskpond {
             break;
         default:
             Dial(v);
+            double fishX=311+3*Sin(now*1.7),fishY=144+2*Cos(now*2.3);
+            v.Fish(r.Id,fishX,fishY,63,true);
+            for(int i=0;i<2;i++) v.Dot(fishX+32+4*i,fishY-4-(now*12+i*9)%18,1.6-i*.4,0x96ece9,1);
             hint="Tap on the white center line";
             break;
         }
@@ -75,7 +82,7 @@ partial class Deskpond {
         v.Line(42,35,96,-28,Mint,1.4);v.Line(96,-28,142,-45,Mint,1.4);
         v.Dot(96,-28,4,Soft,2);v.Dot(142,-45,4,Soft,2);
         double x=156+4*Sin(now*2);
-        v.Line(142,-45,x,17,Mint);v.Bobber(x,20,FloatColor);
+        v.Line(142,-45,x,17,Mint);DrawFloat(v,x,20);
         d.DrawEllipse(Gradient(0xadcede,0x25415f),new Pen(B(Ink),2),new Point(),62,62);
         v.Dot(0,0,57,Ink);
         for(int i=0;i<6;i++) v.Dot(0,0,45+2*i,0x54dfe1,1.2);

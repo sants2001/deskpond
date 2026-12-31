@@ -16,20 +16,81 @@ enum Tide: Int, CaseIterable {
     var hours: String { ["5 AM to noon", "Noon to 6 PM", "6 PM to 5 AM"][rawValue] }
 }
 
+enum Bait: String, Codable, CaseIterable {
+    case bread = "Bread", worm = "Worm", shrimp = "Shrimp", glow = "Glow grub"
+
+    var offer: (price: Int, hours: Int, rare: Int, epic: Int, legendary: Int) {
+        switch self {
+        case .bread: return (10, 1, 2, 0, 0)
+        case .worm: return (25, 2, 3, 1, 0)
+        case .shrimp: return (55, 3, 5, 2, 0)
+        case .glow: return (110, 5, 6, 3, 1)
+        }
+    }
+
+    var icon: [String] {
+        switch self {
+        case .bread: return ["....cccc....","..ccyyyycc..",".cyywwwwyyc.",".cywwwwwywc.",".cywwywwwwc.","..cwwwwywc..","..cywwwwwc..","..cwwwwwwc..","..cywwwyyc..","..cccccccc.."]
+        case .worm: return [".......ppp..","......pwwrp.",".....pwwkrp.",".....pprrp..","......prrp..",".pp...pwpp..","pwpp.ppprp..","prpwpwprp...",".prrprrp....","..ppppp....."]
+        case .shrimp: return ["...pppp..p..","..pwwwwpp...",".pwryykkwp..",".prprrrrppp.",".prp.ppp.p..",".prrp.......","..pwrpp..pp.","...ppyrpprp.",".....ppyrp..",".......pppp."]
+        case .glow: return ["...y..y.....","..gwwggg....",".gkggkkwg...","..ggwwgg....","...gmmmg..w.","...gwwmg....",".w..gmmmg...",".y..ggwwgg..","...gyyywg...",".w..gyyg..w."]
+        }
+    }
+}
+
+struct BaitTimer: Codable {
+    let kind: Bait
+    let end: Date
+
+    func remaining(_ now: Date) -> String {
+        let minutes = Int(ceil(max(0, end.timeIntervalSince(now)) / 60))
+        return String(format: "%dh %02dm", minutes / 60, minutes % 60)
+    }
+}
+
 enum Grade: Int, CaseIterable {
     case common, uncommon, rare, epic, legendary
     var name: String { ["Common", "Uncommon", "Rare", "Epic", "Legendary"][rawValue] }
     var color: Int { [0xcee5e7, 0x75efae, 0x69caff, 0xe1a1ff, 0xffca54][rawValue] }
+    static let costumeGoals = [25, 18, 12, 6, 3]
+    var costumeGoal: Int { Self.costumeGoals[rawValue] }
     var base: Int { [12, 25, 55, 130, 320][rawValue] }
 
-    static func roll(_ ticket: Int) -> Grade {
-        switch ticket {
-        case 0..<520: return .common
-        case 520..<800: return .uncommon
-        case 800..<940: return .rare
-        case 940..<990: return .epic
-        default: return .legendary
+    static func roll(_ ticket: Int, current: FishingCurrent = .calm, bait: Bait? = nil) -> Grade {
+        var remaining = ticket
+        for (grade, weight) in zip(allCases, current.odds(with: bait)) {
+            remaining -= weight * 10
+            if remaining < 0 { return grade }
         }
+        preconditionFailure("Encounter tickets must be in 0..<1000")
+    }
+}
+
+enum FishingCurrent: Int, CaseIterable, Codable {
+    case calm, brisk, wild
+
+    var name: String { ["Calm", "Brisk", "Wild"][rawValue] }
+    func odds(with bait: Bait?) -> [Int] {
+        guard let b = bait?.offer else { return odds }
+        let base = odds
+        return [base[0] - b.rare - b.epic - b.legendary, base[1], base[2] + b.rare,
+                base[3] + b.epic, base[4] + b.legendary]
+    }
+    var odds: [Int] {
+        switch self {
+        case .calm: return [52, 28, 14, 5, 1]
+        case .brisk: return [45, 28, 18, 7, 2]
+        case .wild: return [38, 28, 21, 10, 3]
+        }
+    }
+    var rank: Int { [1, 4, 10][rawValue] }
+    var catches: Int { [0, 20, 75][rawValue] }
+    var speedPercent: Int { rawValue * 5 }
+    var speed: Double { 1 + Double(speedPercent) / 100 }
+    var extraPoints: Int { rawValue * 15 }
+
+    func unlocked(in save: Save) -> Bool {
+        save.currentRank.rank >= rank || save.total >= catches
     }
 }
 
@@ -38,11 +99,16 @@ struct Species {
     let length: ClosedRange<Int>
     let fact: String
     let sprite: Int
+    let tide: Tide
+    let grade: Grade
+    var poolIndex: Int { Self.catalog[tide.rawValue].firstIndex { $0.sprite == sprite }! }
     var crop: CGRect {
         CGRect(x: sprite % 7 * 204, y: sprite / 7 * 132, width: 204, height: 132)
     }
 
-    init(_ sprite: Int, _ name: String, _ cm: ClosedRange<Int>, _ fact: String) {
+    init(_ sprite: Int, _ name: String, _ cm: ClosedRange<Int>, _ fact: String, _ tide: Tide? = nil, _ grade: Grade? = nil) {
+        self.tide = tide ?? Tide(rawValue: sprite / 35)!
+        self.grade = grade ?? Grade(rawValue: sprite % 35 / Self.perGrade)!
         self.sprite = sprite
         self.name = name
         length = cm
@@ -51,7 +117,7 @@ struct Species {
 
     static let perGrade = 7
     static let count = catalog.reduce(0) { $0 + $1.count }
-    static let catalog: [[Species]] = [
+    static let original: [[Species]] = [
         [
             Species(0, "Golden Shiner", 4...13, "Golden shiners scatter eggs among plants."),
             Species(1, "European Perch", 12...36, "A perch has spines in its first dorsal fin."),
@@ -164,6 +230,15 @@ struct Species {
             Species(104, "Coelacanth", 75...190, "Its paired fins move a bit like walking legs.")
         ]
     ]
+    static let additions = [
+        Species(105, "Royal Gramma", 3...8, "It swims upside down beneath reef ledges.", .morning, .rare)
+    ]
+    static let atlasCount = original.joined().count
+    static let byID = Array(original.joined()) + additions
+    static let catalog = Tide.allCases.map { tide in byID.filter { $0.tide == tide } }
+    static let slots = catalog.map { pool in
+        Grade.allCases.map { grade in pool.indices.filter { pool[$0].grade == grade } }
+    }
 }
 
 struct Catch {
@@ -171,17 +246,41 @@ struct Catch {
     let index: Int
     let mm: Int
     var species: Species { Species.catalog[tide.rawValue][index] }
-    var grade: Grade { Grade(rawValue: index / Species.perGrade)! }
+    var grade: Grade { species.grade }
     var fraction: Double {
         let range = species.length
         return (Double(mm) / 10 - Double(range.lowerBound)) / Double(range.upperBound - range.lowerBound)
     }
+    // Game balance values in grams at the top of each length range, in sprite order.
+    static let weightScale = [
+        25, 720, 45, 450, 180, 9, 540,
+        3700, 1, 190, 550, 35, 2800, 800,
+        650, 3000, 1350, 8500, 4000, 6200, 1700,
+        42000, 2200, 160000, 180000, 6, 300, 2600,
+        42000000, 145, 65, 550, 16000000, 180, 920,
+        42, 320, 140, 1050, 950, 3, 14000,
+        1700, 3400, 11500, 5200, 4700, 15500, 35,
+        21000, 30000, 370000, 1100, 590, 38000, 9,
+        85000, 19000, 460000, 67000, 560000, 8500, 135000,
+        720000, 820000, 1550000, 520000, 440000, 1160000, 220,
+        30, 370, 1550, 16, 580, 1150, 4100,
+        250, 1900, 2100, 1400, 12500, 4500, 1550,
+        3100, 310, 1700, 150, 420, 2070000, 6,
+        2800000, 310000, 70, 1200, 2450000, 125000, 1250,
+        2, 36000000, 390000, 195000, 220000, 1370000, 89000,
+        9
+    ]
+
+    func gameWeightMG(condition: Double) -> Int {
+        let ratio = Double(mm) / Double(species.length.upperBound * 10)
+        return max(1, Int((Double(Self.weightScale[species.sprite]) * 1000 * pow(ratio, 3) * condition).rounded()))
+    }
+
     var payout: Int { Int((Double(grade.base) * (0.7 + 0.95 * fraction)).rounded()) }
 
-    static func roll(tide: Tide, avoiding: Set<String> = []) -> Catch {
-        let grade = Grade.roll(Int.random(in: 0..<1000))
-        let start = grade.rawValue * Species.perGrade
-        let pool = start..<(start + Species.perGrade)
+    static func roll(tide: Tide, avoiding: Set<String> = [], current: FishingCurrent = .calm, bait: Bait? = nil) -> Catch {
+        let grade = Grade.roll(Int.random(in: 0..<1000), current: current, bait: bait)
+        let pool = Species.slots[tide.rawValue][grade.rawValue]
         let undiscovered = pool.filter { !avoiding.contains(Species.catalog[tide.rawValue][$0].name) }
         let index = undiscovered.randomElement() ?? pool.randomElement()!
         let range = Species.catalog[tide.rawValue][index].length
@@ -192,16 +291,46 @@ struct Catch {
 
 func sizeLabel(_ mm: Int) -> String { "\(mm / 10).\(mm % 10) cm" }
 
+func weightLabel(_ mg: Int) -> String {
+    if mg < 1000 { return "\(mg) mg" }
+    if mg < 1000000 { return String(format: "%.1f g", Double(mg) / 1000) }
+    return String(format: "%.2f kg", Double(mg) / 1000000)
+}
+
 struct Landing: Codable {
+    var cove: Int?
+    var weightMG: Int?
+    var costume: Bool?
     let date: Date
     let mm: Int
 }
 
 struct Record: Codable {
+    var wearing: Bool?
     var history: [Landing]?
     var undated: Int { number - (history?.count ?? 0) }
     var number = 0
     var best = 0
+}
+
+enum RecordSort: String, CaseIterable {
+    case count = "Most caught", length = "Longest", weight = "Heaviest"
+}
+
+struct SpeciesRecord {
+    let fish: Species
+    let grade: Grade
+    let count: Int
+    let length: Int
+    let weight: Int?
+
+    func value(_ sort: RecordSort) -> Int {
+        switch sort {
+        case .count: return count
+        case .length: return length
+        case .weight: return weight ?? 0
+        }
+    }
 }
 
 struct Angler: Codable {
@@ -242,6 +371,8 @@ struct Angler: Codable {
 }
 
 struct RoundResult {
+    var costume = false
+    var anglerCat = false
     var newBest = false
     var base = 0
     var scoreBonus = 0
@@ -275,9 +406,9 @@ enum ShopItem: Int, CaseIterable {
         case .bamboo: return ("Bamboo", 0, 0xdf9855, "Original rod. No assists.")
         case .willow: return ("Willow", 90, 0x73e1b7, "Wider targets in all four games.")
         case .starfall: return ("Starfall", 360, 0xbe96ff, "Twice the assists of Willow.")
-        case .cherry: return ("Cherry", 0, 0xff5843, "Classic scarlet bobber.")
-        case .mint: return ("Mint", 45, 0x42edab, "Cool sea-glass green.")
-        case .honey: return ("Honey", 155, 0xffbf26, "Golden sunset yellow.")
+        case .cherry: return ("Cherry", 0, 0xff5843, "A scarlet cherry with a leafy stem.")
+        case .mint: return ("Mint", 45, 0x42edab, "A sea-glass pearl on a lily pad.")
+        case .honey: return ("Honey", 155, 0xffbf26, "A little striped bee with glass wings.")
         case .tempo: return ("Tempo", 480, 0x66dcff, "20% slower rings and reel arrow.")
         case .trawler: return ("Trawler", 520, 0xfb826f, "Adds 14 px to the Fish Chase radius.")
         case .foam: return ("Foam", 560, 0x88f7eb, "Bubbles last 0.34s longer. Extra 0.1s for a perfect pop.")
@@ -331,7 +462,89 @@ struct DecorPlacement: Codable, Equatable {
     }
 }
 
+extension Tide {
+    var bossKey: String { "deskpond.boss.v1.\(rawValue)" }
+    var bossName: String { ["Kraken", "Megalodon", "Leviathan"][rawValue] }
+}
+
+struct BossStock {
+    private let wins: [Int]
+    init(store: UserDefaults = .standard) {
+        wins = Tide.allCases.map { store.integer(forKey: $0.bossKey) }
+    }
+    func count(_ tide: Tide) -> Int { wins[tide.rawValue] }
+    func visible(_ tide: Tide, _ save: Save) -> Bool {
+        count(tide) == 5 && save.hiddenBosses?.contains(tide.rawValue) != true
+    }
+    func toggle(_ tide: Tide, in save: inout Save) {
+        guard count(tide) == 5 else { return }
+        var hidden = save.hiddenBosses ?? []
+        if !hidden.insert(tide.rawValue).inserted { hidden.remove(tide.rawValue) }
+        save.hiddenBosses = hidden
+    }
+}
+
+enum DashboardTheme: String, CaseIterable, Codable {
+    case cabin = "Cabin", sakura = "Sakura", aurora = "Aurora"
+}
+
+enum LakeFrame: String, Codable, CaseIterable {
+    case classic = "Classic", reeds = "Lilies", blossom = "Sakura", night = "Starlight"
+    var price: Int {
+        switch self {
+        case .classic: return 0
+        case .reeds: return 120
+        case .blossom: return 220
+        case .night: return 320
+        }
+    }
+}
+
 struct Save: Codable {
+    private var baitTimer: BaitTimer?
+
+    func bait(at now: Date) -> BaitTimer? {
+        guard let baitTimer, now < baitTimer.end else { return nil }
+        return baitTimer
+    }
+
+    mutating func buyBait(_ kind: Bait, at now: Date) -> Bool {
+        guard bait(at: now) == nil, coins >= kind.offer.price else { return false }
+        coins -= kind.offer.price
+        baitTimer = BaitTimer(kind: kind, end: now.addingTimeInterval(Double(kind.offer.hours * 3600)))
+        return true
+    }
+
+    var hiddenBosses: Set<Int>?
+    var pierStyle: PierStyle?
+    var dashboardTheme: DashboardTheme?
+    var lakeFrame: LakeFrame?
+    var ownedFrames: Set<LakeFrame>?
+
+    func hasFrame(_ frame: LakeFrame) -> Bool {
+        frame == .classic || ownedFrames?.contains(frame) == true || lakeFrame == frame
+    }
+    mutating func wearFrame(_ frame: LakeFrame) -> Bool {
+        if !hasFrame(frame) {
+            guard coins >= frame.price else { return false }
+            coins -= frame.price
+            ownedFrames = (ownedFrames ?? []).union([frame])
+        }
+        lakeFrame = frame
+        return true
+    }
+    var ordinaryRipples: Int?
+    private var referralRewards: Set<UUID>?
+
+    mutating func claimReferrals(_ receipts: [UUID]) -> Int {
+        let fresh = Set(receipts).subtracting(referralRewards ?? [])
+        guard !fresh.isEmpty else { return 0 }
+        referralRewards = (referralRewards ?? []).union(fresh)
+        let bonus = 100 * fresh.count
+        coins += bonus
+        return bonus
+    }
+
     var layouts: [Int: [Int: DecorPlacement]]?
 
     func layout(for scene: ShopItem) -> [Int: DecorPlacement] { layouts?[scene.rawValue] ?? [:] }
@@ -372,11 +585,26 @@ struct Save: Codable {
 
     var lineup: [Int]?
     var theme: Int?
+    private var selectedCurrent: FishingCurrent?
+    var current: FishingCurrent {
+        guard let choice = selectedCurrent, choice.unlocked(in: self) else { return .calm }
+        return choice
+    }
+
+    mutating func select(_ choice: FishingCurrent) {
+        if choice.unlocked(in: self) { selectedCurrent = choice }
+    }
+
     var angler: Angler?
     var currentRank: Angler { angler ?? Angler() }
     var collected: [Species] { Species.catalog.flatMap { $0 }.filter { book[$0.name] != nil } }
 
-    mutating func complete(_ game: Fight) -> RoundResult {
+    var anglerCat: Bool?
+    var catUnlockedAt: Date?
+    var costumeCount: Int { book.values.filter { $0.wearing != nil }.count }
+    func dressed(_ species: Species) -> Bool { book[species.name]?.wearing == true }
+
+    mutating func complete(_ game: Fight, roll: (Int) -> Int = { Int.random(in: 0..<$0) }) -> RoundResult {
         var result = RoundResult()
         guard game.finished else { return result }
         let key = scoreKey(game.mode, game.fish.grade, practice: game.practice)
@@ -389,7 +617,15 @@ struct Save: Codable {
         result.base = game.fish.payout
         if game.pole == .bounty { result.base += (result.base * 15 + 50) / 100 }
         result.scoreBonus = (result.base * game.bonusPercent + 50) / 100
-        land(game.fish, value: result.base)
+        result.anglerCat = anglerCat == nil && roll(1000) == 0
+        let date = Date()
+        if result.anglerCat { anglerCat = true; catUnlockedAt = date }
+        result.costume = land(game.fish, value: result.base, date: date)
+        if daily?.leaving == false {
+            var event = DailyCatch(game.fish,date:date)
+            if daily?.weights == true { event.mg = book[game.fish.species.name]?.history?.last?.weightMG }
+            daily?.waiting.append(event)
+        }
         var player = currentRank
         result.rankBonus = player.record(game)
         angler = player
@@ -434,6 +670,7 @@ struct Save: Codable {
         else { muteEffects = muteEffects != true }
     }
     var coins = 0
+    var daily: DailyProfile?
     var book: [String: Record] = [:]
     var rod = 0
     var float = 0
@@ -446,6 +683,34 @@ struct Save: Codable {
     func firstRippleDelay(at date: Date) -> TimeInterval? {
         needsFirstRipple && allows(date) ? 8 : nil
     }
+    func records(on day: Date?, sortedBy sort: RecordSort) -> [SpeciesRecord] {
+        let interval = day.flatMap { Calendar.current.dateInterval(of: .day, for: $0) }
+        var rows: [SpeciesRecord] = []
+        for pool in Species.catalog {
+            for fish in pool {
+                guard let record = book[fish.name] else { continue }
+                var count = interval == nil ? record.number : 0
+                var length = interval == nil ? record.best : 0
+                var weight: Int?
+                for catchLog in record.history ?? [] {
+                    if let interval {
+                        guard catchLog.date >= interval.start, catchLog.date < interval.end else { continue }
+                        count += 1
+                        length = max(length, catchLog.mm)
+                    }
+                    if let mg = catchLog.weightMG { weight = max(weight ?? 0, mg) }
+                }
+                guard count > 0 else { continue }
+                rows.append(SpeciesRecord(fish: fish, grade: fish.grade,
+                                          count: count, length: length, weight: weight))
+            }
+        }
+        return rows.sorted {
+            let a = $0.value(sort), b = $1.value(sort)
+            return a == b ? $0.fish.name < $1.fish.name : a > b
+        }
+    }
+
     var total: Int { book.values.reduce(0) { $0 + $1.number } }
 
     static let rates: [(label: String, window: String, seconds: ClosedRange<Double>)] = [
@@ -468,6 +733,11 @@ struct Save: Codable {
         }
         if !rates.indices.contains(save.pace) { save.pace = 1 }
         save.updateNames()
+        for fish in Species.byID {
+            guard let record = save.book[fish.name], record.wearing == nil,
+                  record.number >= fish.grade.costumeGoal else { continue }
+            save.book[fish.name]?.wearing = false
+        }
         return save
     }
 
@@ -505,6 +775,7 @@ struct Save: Codable {
         for (old, new) in names {
             guard var record = book.removeValue(forKey: old) else { continue }
             if let existing = book[new] {
+                record.wearing = existing.wearing ?? record.wearing
                 record.number += existing.number
                 record.best = max(record.best, existing.best)
                 record.history = ((record.history ?? []) + (existing.history ?? [])).sorted { $0.date < $1.date }
@@ -517,15 +788,22 @@ struct Save: Codable {
         store.set(try! JSONEncoder().encode(self), forKey: Self.key)
     }
 
-    mutating func land(_ fish: Catch, value: Int? = nil) {
+    @discardableResult
+    mutating func land(_ fish: Catch, value: Int? = nil, date: Date = Date()) -> Bool {
         let name = fish.species.name
         var record = book[name] ?? Record()
         if record.history == nil { record.history = [] }
-        record.history?.append(Landing(date: Date(), mm: fish.mm))
         record.number += 1
+        let costume = record.wearing == nil && record.number >= fish.grade.costumeGoal
+        if costume { record.wearing = true }
+        let weight = fish.gameWeightMG(condition: Double.random(in: 0.86...1.14))
+        var landing = Landing(weightMG: weight, costume: costume ? true : nil, date: date, mm: fish.mm)
+        landing.cove = pierStyle?.cove ?? 0
+        record.history?.append(landing)
         record.best = max(record.best, fish.mm)
         book[name] = record
         coins += value ?? fish.payout
+        return costume
     }
 
     @discardableResult
@@ -556,6 +834,7 @@ struct Save: Codable {
         let hour = calendar.component(.hour, from: date)
         return !paused && !(quiet && (2...6).contains(weekday) && (9..<16).contains(hour))
     }
+
 
     func waitTime() -> TimeInterval {
         Double.random(in: Self.rates[pace].seconds)
@@ -603,6 +882,7 @@ struct Fight {
     var pole: ShopItem { ShopItem(rawValue: rod) ?? .bamboo }
     var mode: ReelGame = .chase
     var practice = false
+    var current: FishingCurrent = .calm
     var hits = 0
     var misses = 0
     var elapsed = 0.0
@@ -616,7 +896,10 @@ struct Fight {
     var lastPoints = 0
     var lastOffset: Double?
     var attempt: Int { hits + misses }
-    var threshold: Int { [250, 325, 365, 400, 435][tier] }
+    var threshold: Int {
+        let base = mode == .bubbles && fish.grade == .legendary ? 400 : [250, 325, 365, 395, 425][tier]
+        return base + current.extraPoints
+    }
     var timingRound: Int { max(0, attempt - (elapsed < 0 ? 1 : 0)) }
     var zoneAngle: Double { phase + Double(timingRound) * 2.4 }
     var direction: Double { tier >= 2 && timingRound % 2 == 1 ? -1 : 1 }
@@ -631,13 +914,13 @@ struct Fight {
     var beat: Double {
         let duration = [1.35, 1.04, 0.94, 0.85, 0.78][tier] - fish.fraction * 0.055
         let base = duration / (1 + 0.08 * timingHits)
-        return pole == .tempo ? base * 1.25 : base
+        return (pole == .tempo ? base * 1.25 : base) / current.speed
     }
     var ringRadius: Double { 32 - 2.5 * timingHits }
     var ringSpeed: Double { 34 / beat }
     var ringOffset: Double { (beat - elapsed) * ringSpeed }
     var aligned: Bool { abs(ringOffset) <= timingPerfect }
-    var lifetime: Double { [1.40, 1.15, 1.02, 0.94, 0.86][tier] - fish.fraction * 0.05 + 0.085 * bubbleAssist }
+    var lifetime: Double { ([1.40, 1.15, 1.02, 0.94, 0.86][tier] - fish.fraction * 0.05 + 0.085 * bubbleAssist) / current.speed }
     var bubbleAssist: Double { pole == .foam ? 4 : pole.assist }
     var bubbleRadius: Double { [31.0, 25, 22.5, 20, 18][tier] - fish.fraction + pole.assist * 2 }
     var bubbleRim: Double { bubbleRadius + 4 }
@@ -726,7 +1009,7 @@ struct Fight {
     }
 
     private func position(at elapsed: Double) -> CGPoint {
-        let t = elapsed * ([1.12, 1.46, 1.56, 1.63, 1.70][tier] + 0.075 * fish.fraction)
+        let t = elapsed * current.speed * ([1.12, 1.46, 1.56, 1.63, 1.70][tier] + 0.075 * fish.fraction)
         let burst = tier == 0 ? 0.0 : (0.09 + 0.012 * Double(tier)) * sin(3.2 * t + phase)
         let sweep = t + phase + 0.16 * sin(t * 2.3 + phase) + burst
         let x = Self.size.width / 2 + 106 * sin(sweep) + 24 * sin(t * 1.75)
@@ -751,7 +1034,7 @@ struct Fight {
     }
 }
 
-func randomSpot(in area: CGRect, size: CGSize, pointer: CGPoint, avoiding window: CGRect?, tank: CGRect? = nil) -> CGPoint? {
+func randomSpot(in area: CGRect, size: CGSize, pointer: CGPoint, avoiding window: CGRect?, tank: CGRect? = nil, widget: CGRect? = nil) -> CGPoint? {
     guard area.width >= size.width, area.height >= size.height else { return nil }
     for _ in 0..<48 {
         let x = CGFloat.random(in: area.minX...(area.maxX - size.width)).rounded()
@@ -760,7 +1043,302 @@ func randomSpot(in area: CGRect, size: CGSize, pointer: CGPoint, avoiding window
         if frame.insetBy(dx: -80, dy: -80).contains(pointer) { continue }
         if let window, frame.intersects(window) { continue }
         if let tank, frame.intersects(tank) { continue }
+        if let widget, frame.intersects(widget) { continue }
         return frame.origin
     }
     return nil
+}
+
+enum Weather: String, CaseIterable, Codable {
+    case clear = "Clear", rain = "Rain", thunder = "Thunderstorm", mist = "Lake fog", snow = "Snow", stars = "Shooting stars"
+}
+
+enum Season: Int, CaseIterable {
+    case winter, spring, summer, autumn
+    init(month: Int) { self = Self.allCases[month % 12 / 3] }
+}
+
+enum LakeSection: String, CaseIterable {
+    case scenery = "Scenery", weather = "Weather", pier = "Pier", furniture = "Furniture", boat = "Boat"
+
+    var items: [LakeItemChoice] {
+        switch self {
+        case .scenery: return PierStyle.coves.indices.map(LakeItemChoice.scenery)
+        case .weather: return [.weather(nil)] + Weather.allCases.map { .weather($0) }
+        case .pier: return LakeItemChoice.decks
+        case .furniture: return PierStyle.furniture.indices.map(LakeItemChoice.furniture)
+        case .boat: return PierStyle.boats.indices.map(LakeItemChoice.boat)
+        }
+    }
+}
+
+enum LakeItemChoice: Equatable {
+    case outfit(Int), pier(Int), scenery(Int), weather(Weather?), furniture(Int), boat(Int)
+
+    var section: LakeSection? {
+        switch self {
+        case .outfit: return nil
+        case .pier: return .pier
+        case .scenery: return .scenery
+        case .weather: return .weather
+        case .furniture: return .furniture
+        case .boat: return .boat
+        }
+    }
+
+    func restriction(_ save: Save, _ tide: Tide) -> String? {
+        switch self {
+        case .scenery(let i) where save.license < i:
+            return "\(save.total)/\(PierStyle.thresholds[i]) catches to unlock"
+        case .weather(.stars) where tide != .night: return "Available at night · 6 PM"
+        default: return nil
+        }
+    }
+
+    static let outfits = PierStyle.outfits.indices.map(LakeItemChoice.outfit)
+    static let piers = ["Timber","Bamboo","Shrine","Moonstone"]
+    static let decks = piers.indices.map(LakeItemChoice.pier)
+
+    var name: String {
+        switch self {
+        case .outfit(let i): return PierStyle.outfits[i]
+        case .pier(let i): return Self.piers[i]
+        case .scenery(let i): return PierStyle.coves[i]
+        case .weather(let w): return w?.rawValue ?? "Automatic"
+        case .furniture(let i): return PierStyle.furniture[i]
+        case .boat(let i): return i == 0 ? "Open water" : PierStyle.boats[i]
+        }
+    }
+
+    var price: Int {
+        switch self {
+        case .outfit(let i): return [0,90,140,0,0,0,180][i]
+        case .pier(let i): return [0,120,220,320][i]
+        default: return 0
+        }
+    }
+
+    var reward: Tide? {
+        if case .outfit(let i) = self { return Tide(rawValue:i-3) }
+        return nil
+    }
+
+    func active(_ style: PierStyle) -> Bool {
+        switch self {
+        case .outfit(let i): return style.outfit == i
+        case .pier(let i): return (style.pier ?? 0) == i
+        case .scenery(let i): return style.cove == i
+        case .weather(let w): return style.weather == w
+        case .furniture(let i): return style.furniture == i
+        case .boat(let i): return style.boat == i
+        }
+    }
+
+    func owned(_ style: PierStyle, _ stock: BossStock) -> Bool {
+        if let reward { return stock.count(reward) >= 5 }
+        if active(style) { return true }
+        switch self {
+        case .outfit(let i): return price == 0 || style.wardrobe?.contains(i) == true
+        case .pier(let i): return price == 0 || style.decks?.contains(i) == true
+        default: return true
+        }
+    }
+
+    func preview(_ style: inout PierStyle) {
+        switch self {
+        case .outfit(let i): style.outfit = i
+        case .pier(let i): style.pier = i
+        case .scenery(let i): style.cove = i
+        case .weather(let w): style.weather = w
+        case .furniture(let i): style.furniture = i
+        case .boat(let i): style.boat = i
+        }
+    }
+}
+
+extension Save {
+    mutating func equipLake(_ item: LakeItemChoice, stock: BossStock, at date: Date = Date()) -> Bool {
+        guard item.restriction(self,Tide.at(date)) == nil else { return false }
+        var style = pierStyle ?? PierStyle()
+        guard !item.active(style) else { return false }
+        if !item.owned(style,stock) {
+            guard item.reward == nil, coins >= item.price else { return false }
+            coins -= item.price
+        }
+        switch item {
+        case .outfit(let i):
+            style.wardrobe = (style.wardrobe ?? []).union([style.outfit,i])
+        case .pier(let i):
+            style.decks = (style.decks ?? []).union([style.pier ?? 0,i])
+        default: break
+        }
+        item.preview(&style)
+        pierStyle = style
+        return true
+    }
+}
+
+struct PierStyle: Codable {
+    var pier: Int?
+    var wardrobe: Set<Int>?
+    var decks: Set<Int>?
+    var weather: Weather?
+    var cove = 0
+    var outfit = 0
+    var furniture = 0
+    var boat = 0
+    var bossGear = Set<Int>()
+    var exhibit = 0
+
+    static let coves = ["Pine lake","Beacon bay","Blossom inlet","Midnight trench"]
+    static let licenses = ["Rookie","Skipper","Navigator","Master Angler"]
+    static let thresholds = [0,10,35,75]
+    static let outfits = ["Straw hat","Raincoat","Pajamas","Captain Ink","Shark hood","Tide crown","Goggles"]
+    static let furniture = ["Classic","Garden","Reading nook","Lanterns"]
+    static let boats = ["None","Sailboat","Fishing boat"]
+    static let exhibits = ["None","Dawn garden","Reef arch","Moon crystals"]
+    static let gear = ["Inkbrush rod","Shark tooth float","Storm lantern"]
+
+    func sky(at date: Date, tide: Tide) -> Weather {
+        if let weather { return weather == .stars && tide != .night ? .clear : weather }
+        let block = Int(date.timeIntervalSince1970 / 1200)
+        let n = (block &* 48271 &+ (block / 7) &* 251) % 101
+        switch n {
+        case 0..<7: return .thunder
+        case 7..<23: return .rain
+        case 23..<36: return .mist
+        case 36..<58 where Season(month:Calendar.current.component(.month,from:date)) == .winter: return .snow
+        case 58..<84 where tide == .night: return .stars
+        default: return .clear
+        }
+    }
+}
+
+extension Save {
+    var license: Int { PierStyle.thresholds.lastIndex(where: { total >= $0 }) ?? 0 }
+    func exhibitCount(_ tide: Tide) -> Int {
+        Species.catalog[tide.rawValue].filter { $0.grade == .common && book[$0.name] != nil }.count
+    }
+    mutating func bossRoll(_ roll: Int) -> Bool {
+        let misses = ordinaryRipples ?? 0
+        let hit = roll == 0 || misses >= 75
+        ordinaryRipples = hit ? 0 : misses + 1
+        return hit
+    }
+}
+
+enum SizeMedal: String, CaseIterable {
+    case bronze = "Bronze", silver = "Silver", gold = "Gold", platinum = "Platinum"
+    init(_ species: Species, _ mm: Int) {
+        let range = species.length
+        let x = mm - range.lowerBound*10, span = (range.upperBound-range.lowerBound)*10
+        self = x*100 >= span*95 ? .platinum : x*100 >= span*80 ? .gold : x*100 >= span*50 ? .silver : .bronze
+    }
+    var tint: Int {
+        switch self {
+        case .bronze: return 0xf1a571
+        case .silver: return 0xd1def4
+        case .gold: return 0xffcb60
+        case .platinum: return 0x80fff5
+        }
+    }
+}
+
+extension Save {
+    func speciesCaught(in range: DateInterval) -> Set<Int> {
+        Set(collected.filter { species in
+            book[species.name]?.history?.contains { $0.date >= range.start && $0.date < range.end } == true
+        }.map(\.sprite))
+    }
+
+    func yearbook(at date: Date) -> [String] {
+        let year = Calendar.current.component(.year,from:date)
+        let interval = Calendar.current.dateInterval(of:.year,for:date)!
+        var lengths = [(Species, Int, Int)]()
+        var days = Set<Date>()
+        var spots = [Int](repeating:0,count:PierStyle.coves.count)
+        for fish in collected {
+            let catches = book[fish.name]?.history?.filter { $0.date >= interval.start && $0.date < interval.end } ?? []
+            if let best = catches.map(\.mm).max() {
+                lengths.append((fish,catches.count,best))
+                for catchLog in catches {
+                    days.insert(Calendar.current.startOfDay(for:catchLog.date))
+                    if let i=catchLog.cove, spots.indices.contains(i) {spots[i]+=1}
+                }
+            }
+        }
+        let count = lengths.reduce(0) { $0+$1.1 }
+        var lines = ["Deskpond  /  \(year)", "\(days.count) \(days.count == 1 ? "day" : "days") fishing", "\(count) \(count == 1 ? "catch" : "catches") · \(lengths.count) species"]
+        if let top = spots.max(),top>0,let first=spots.firstIndex(of:top) {
+            lines.append("Favorite spot · "+PierStyle.coves[first])
+        }
+        if let record = lengths.max(by: {$0.2 < $1.2}) {
+            lines.append("Longest · \(record.0.name) · \(sizeLabel(record.2))")
+        }
+        if let rare = lengths.max(by: {$0.0.grade.rawValue < $1.0.grade.rawValue}) {
+            lines.append("Rarest tier · \(rare.0.name) · \(rare.0.grade.name)")
+        }
+        return lines
+    }
+}
+
+struct TankPostcard: Codable {
+    static let capacity = 6
+    let version: Int
+    let scene: Int
+    let fish: [Int]
+    let dressed: Set<Int>
+    let residents: Set<Int>
+    let cat: Bool
+    let decor: [Int:DecorPlacement]
+    let exhibit: Int
+    let stormLight: Bool
+    let week: Int
+    let expedition: Set<Int>
+
+    static func weekNumber(_ date: Date) -> Int {
+        Int(floor((date.timeIntervalSince1970-345600)/604800))
+    }
+
+    init(_ save: Save, page: Int, bosses: BossStock, date: Date) {
+        version = 1
+        scene = save.scene.rawValue
+        let caught = save.collected.map(\.sprite)
+        let selected = save.lineup?.filter { caught.contains($0) } ?? caught
+        let visible = Array(selected.dropFirst(page*Self.capacity).prefix(Self.capacity))
+        fish = visible
+        dressed = Set(save.collected.filter { visible.contains($0.sprite) && save.dressed($0) }.map(\.sprite))
+        residents = Set(Tide.allCases.filter { bosses.visible($0,save) }.map(\.rawValue))
+        cat = save.anglerCat == true
+        let layout = save.layout(for:save.scene)
+        decor = Dictionary(uniqueKeysWithValues:save.ornaments.map { ($0.rawValue,layout[$0.rawValue] ?? .initial($0)) })
+        exhibit=save.pierStyle?.exhibit ?? 0
+        stormLight=save.pierStyle?.bossGear.contains(2) == true
+        week = Self.weekNumber(date)
+        let start = Date(timeIntervalSince1970:Double(week)*604800+345600)
+        expedition = save.speciesCaught(in: DateInterval(start:start,duration:604800))
+    }
+
+    func displayData() throws -> Data {
+        var card = try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as! [String:Any]
+        card["week"] = 0
+        card["expedition"] = [Int]()
+        return try JSONSerialization.data(withJSONObject:card)
+    }
+
+    var valid: Bool {
+        let ids = Set(Species.byID.map(\.sprite))
+        return version==1 && PierStyle.exhibits.indices.contains(exhibit) && ShopTab.scenes.items.contains { $0.rawValue==scene }
+          && fish.count<=Self.capacity && fish.count==Set(fish).count && Set(fish).isSubset(of:ids)
+          && dressed.isSubset(of:fish) && residents.isSubset(of:0...2) && expedition.isSubset(of:ids)
+          && decor.allSatisfy { key,p in
+            ShopTab.decor.items.contains { $0.rawValue==key } && DecorPlacement(p.x,p.bottom,p.size)==p
+          }
+    }
+
+    func goal(with guest: TankPostcard? = nil) -> String {
+        let others = guest?.week == week ? guest?.expedition ?? [] : []
+        let count = expedition.union(others).count
+        return count>=10 ? "Expedition complete · \(count) species" : "Weekly expedition · \(count)/10 species"
+    }
 }
