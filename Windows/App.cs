@@ -255,12 +255,12 @@ partial class Deskpond {
         home.Center();Audio();
     }
     void Surface() {
-        if(FocusBoss()) return;
+        if(installing||FocusBoss()) return;
         Close();
         ShowRipple();
     }
     void ShowRipple(bool scheduled=false) {
-        if(FocusBoss()) return;
+        if(installing||FocusBoss()) return;
         var a=SystemParameters.WorkArea;
         var mouse=Forms.Control.MousePosition;
         var dpi=VisualTreeHelper.GetDpi(home);
@@ -295,7 +295,7 @@ partial class Deskpond {
         return lastMode=bag.Dequeue();
     }
     void Start(int mode,int tier=-1) {
-        if(FocusBoss()) return;
+        if(installing||FocusBoss()) return;
         bool bySpot=spot.IsVisible;
         Close();frame=null;r=new Encounter(s,mode,tier);ended=false;
         if(arrange) Interact(false);

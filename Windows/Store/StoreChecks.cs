@@ -34,6 +34,9 @@ partial class Deskpond {
         var accepted=RunStoreUpdate(()=>true,install=>{
             Require(install&&installing&&Save.Load().Coins==321,"Store saves before installing");
             Require(!NoRequest(true),"Store blocks duplicate requests");
+            Surface();
+            ShowRipple(true);
+            Require(!spot.IsVisible&&home.IsVisible,"Store defers manual and scheduled ripples during install");
             Start(0);
             Require(!game.IsVisible,"Store blocks new casts during install");
             return Task.FromResult(0);
