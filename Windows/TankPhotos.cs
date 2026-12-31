@@ -22,7 +22,9 @@ partial class Deskpond {
         var card=new {version=1,scene=s.Scene+21,fish,dressed=s.Dressed.Intersect(fish).ToArray(),
             residents=Enumerable.Range(0,3).Where(s.Resident).ToArray(),cat=s.ShowCat,
             decor=s.Decor.ToDictionary(i=>(i+9).ToString(),i=>{
-                var p=s.Place(i);
+                var original=s.Place(i);
+                var p=new Placement{X=original.X,Y=original.Y,W=original.W};
+                FitItem(p);
                 return new {x=p.X,bottom=p.Y,size=p.W};
             }),exhibit=s.Exhibit,stormLight=s.StormLight,week=displayOnly?0:week,expedition=displayOnly?Array.Empty<int>():Expedition(week)};
         return Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(card));

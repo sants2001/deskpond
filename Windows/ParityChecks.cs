@@ -314,6 +314,16 @@ partial class Deskpond {
         s.HiddenBosses=4;Require(!s.Resident(2),"Resident toggle");
         s.HiddenBosses=0;s.Exhibit=1;s.StormLight=true;
         Interact(false);Capture(tank,"BossTank");Interact(true);
+        int slot=(s.Scene-19)*8;
+        var saved=s.Place(11);
+        var legacyItem=new Placement{X=12,Y=258,W=172};
+        s.Layout[slot]=legacyItem;
+        foreach(bool snapshot in new[]{false,true}) {
+            var fitted=ReadTank(Invite(snapshot),out _).Place(11);
+            Require(fitted.X==80&&fitted.Y==256&&fitted.W==152&&s.Place(11)==legacyItem&&
+                legacyItem.X==12&&legacyItem.Y==258&&legacyItem.W==172,"Legacy decoration copy fitted "+snapshot);
+        }
+        s.Layout[slot]=saved;
         var sent=Invite();
         var visit=ReadTank(sent,out var goal);
         Require(visit!=s&&visit.Scene==s.Scene&&visit.Lineup.SequenceEqual(s.Lineup)&&visit.Dressed.Count==6&&visit.StormLight&&
