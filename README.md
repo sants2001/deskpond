@@ -15,7 +15,7 @@ A ripple appears over your desktop. Click to fish, or let it drift away.
 | [Download for Mac · DMG](https://deskpond.app/download/mac) | macOS 13 or later, Intel or Apple silicon |
 | [Download for Windows · ZIP](https://deskpond.app/download/windows) | Windows 10 or 11, x64 |
 
-Free · Single player · [Code signing policy](https://deskpond.app/support#code-signing-policy) · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
+Free · Offline play · Optional leaderboards · [Code signing policy](https://deskpond.app/support#code-signing-policy) · [Release notes and checksums](https://github.com/sants2001/deskpond/releases) · [Build locally](#build-locally) · [Report a bug](https://github.com/sants2001/deskpond/issues)
 
 </div>
 
@@ -23,7 +23,7 @@ Free · Single player · [Code signing policy](https://deskpond.app/support#code
 
 **Mac** · Quit any older copy. Open the signed, notarized disk image, drag Deskpond to Applications, then eject the disk image. Launch Deskpond from Applications.
 
-**Windows** · Extract the full ZIP before opening Deskpond.exe. The ZIP is unsigned and Windows may show a warning. [Installation help](https://deskpond.app/support#windows-zip) · [Signed Microsoft Store edition](https://apps.microsoft.com/detail/9NNHT70FHDG8) (earlier version).
+**Windows** · Extract the full ZIP before opening Deskpond.exe. Boss battles, the boss journal and the leaderboard require the Microsoft Edge WebView2 Runtime. The ZIP is unsigned and Windows may show a warning. [Installation help](https://deskpond.app/support#windows-zip) · [Signed Microsoft Store edition](https://apps.microsoft.com/detail/9NNHT70FHDG8) (earlier version).
 
 ## Deskpond 2.0
 
@@ -39,17 +39,18 @@ Choose **My profile → Share aquarium** to let mutual friends see an animated s
 
 <p align="center"><img src="Media/boss-aquarium.png" width="720" alt="The small Kraken, Megalodon and Leviathan swimming together"></p>
 
-## Fishing at your desk
+## What's new in [2.0.0](https://github.com/sants2001/deskpond/releases/tag/v2.0.0)
 
-- Tap the cat on the dock for a wink, a heart or a hat toss. Watch the upper right during a cast to see how your fishing buddy takes a win or an empty hook.
-- Morning, afternoon and night have their own music, as does each of the four minigames. Set music and effects separately, or turn on **Aquarium Music** while you work.
-- Ring Timing gets smaller and faster with each hit. Bubble Pop gives you an extra 80 milliseconds to score a perfect pop.
+- Watch for a boss ripple. Face the Kraken at sunrise, dodge Megalodon in rhythm or battle Leviathan under the stars. Win five times against a boss to bring its little counterpart home.
+- Dress your fishing cat, decorate the pier and play Ripple FM while you work. Track each species in the Journal to see how close you are to its outfit.
+- Join the optional Global and Friends leaderboards. Compare points, catches, rarity and size records for today, this week or all time. New offline catches sync when you reconnect.
+- Share an animated snapshot of your aquarium with mutual friends. You can update it or stop sharing at any time.
 
 <details>
 <summary><strong>See Deskpond on Windows</strong></summary>
 
 <p align="center">
-  <img src="Media/windows-lake.png" width="45%" alt="First cast on Windows with the fishing cat and four practice games.">
+  <img src="Media/windows-lake.png" width="45%" alt="First cast on Windows with the fishing cat at Pine lake.">
   <img src="Media/windows-reel.png" width="48%" alt="Gold Dial on Windows with a white target line on the reel.">
 </p>
 
@@ -158,7 +159,7 @@ The build reads the catalog from `Sources/Game.swift`, packages the WPF app, the
 
 **Windows installer verification** · From a clean checkout on Windows x64 with the .NET SDK, .NET Framework 4.8 targeting pack, Node.js, PowerShell 7 and WiX 3, run `pwsh -File Tools/WindowsSetup/package.ps1`. The installer uses the game and version compiled from this checkout. The manual verification workflow tests it on a disposable runner without uploading any binary. Local builds are unsigned.
 
-[Windows 1.13.3 test results](https://github.com/sants2001/deskpond/actions/runs/52290868675) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
+[Windows 2.0.0 test results](https://github.com/sants2001/deskpond/actions/runs/53013944663) cover the packaged app on Windows Server 2025. Intel game checks ran under Rosetta.
 
 For bug reports, include your OS version, chip, display scaling and the steps to reproduce the issue. Crop out private desktop content from screenshots.
 
