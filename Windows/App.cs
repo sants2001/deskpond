@@ -13,6 +13,7 @@ using static System.Math;
 
 partial class Deskpond {
     Save s;
+
     View home=new View(456,530),spot=new View(148,74,false),game=new View(408,210),tank=new View(560,258,false);
     Forms.NotifyIcon tray;
     DispatcherTimer clock=new DispatcherTimer();
@@ -34,6 +35,7 @@ partial class Deskpond {
     int FloatColor=>new[]{0xff5949,Mint,Gold}[s.Float-3];
     [STAThread]
     static int Main(string[] args) {
+        AppDomain.CurrentDomain.AssemblyResolve+=BossLibrary;
         if(args.Length==2&&args[0]=="--finish-update"&&int.TryParse(args[1],out var pid)&&!Packaged()) return FinishUpdate(pid);
         bool test=args.Contains("--test");
         using(var single=new Mutex(true,"Local\\Deskpond"+(test?".Test":""),out bool first)) {
@@ -56,6 +58,9 @@ partial class Deskpond {
         testing=test; s=test?new Save():Save.Load();
         foreach(var v in new[]{corner,home,game}) RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.NearestNeighbor);
         corner.Paint=DrawCorner;
+        InitRadio();
+        ApplySize(test?100:s.WindowPercent);
+        if(s.Book.Count==0 && s.Lineup.Count==0) s.SetStock(true);
         home.Paint=DrawHome; spot.Paint=Ripple; game.Paint=Battle; tank.Paint=Aquarium;
         home.Dismiss=DismissHome; game.Dismiss=Close; spot.Dismiss=Close;
         tank.Dismiss=()=>Interact(false);
@@ -66,7 +71,10 @@ partial class Deskpond {
         game.Move=p=>{if(r.Mode==1) r.Lure=p;};
         game.Up=p=>r.Held=false;
         game.LostMouseCapture+=(a,b)=>{if(r!=null) r.Held=false;};
-        spot.Down=p=>Start(RandomGame());
+        spot.Down=p=>{
+            if(boss>=0) { OfferBoss(boss);return; }
+            Start(RandomGame());
+        };
         TankEvents();
         if(!test) {
             wind.Open(new Uri(Asset("reel.wav")));
@@ -79,20 +87,55 @@ partial class Deskpond {
         Menu();
         clock.Tick+=(a,b)=>Tick();
         Open();
-        if(!test) {if(!storeBuild) CleanUpdate();clock.Start();StartUpdates();}
+        tray.Text="Deskpond";
+        if(!test&&s.RadioOn) {home.Shell.Hide();ShowRadio();}
+        if(!test&&!storeBuild) CleanUpdate();
+        if(!test) {clock.Start();StartUpdates();StartDaily();}
     }
     void Exit() {
+        bossWindow?.Finish();
+        radio.Dismiss=null;
         clock.Stop();updateClock.Stop();client.Dispose();tray.Visible=false;tray.Dispose();
         foreach(var song in themes.Values) song.Close();
         wind.Close();fx.Close();
         foreach(var v in new[]{home,spot,game,tank}) v.Dismiss=null;
         Application.Current.Shutdown();
     }
+    static readonly int[] WindowSizes={0,100,125,150,175,200,225,250};
+    static double ScaleFor(Rect area,int percent) {
+        double fit=Min((area.Width-24)/456,(area.Height-24)/530);
+        double auto=area.Height>=1800?2:area.Height>=1200?1.5:area.Height>=900?1.25:1;
+        return Min(fit,percent==0?auto:percent/100.0);
+    }
+    double InterfaceScale=>ScaleFor(SystemParameters.WorkArea,s.WindowPercent);
+    void ApplySize(int percent,Rect? previewArea=null) {
+        s.WindowPercent=percent;
+        double scale=previewArea.HasValue?ScaleFor(previewArea.Value,percent):InterfaceScale;
+        foreach(var v in new[]{home,spot,game,corner,radio}) {
+            var w=v.Shell;
+            double x=w.Left+(w.Width-v.W*scale)/2,y=w.Top+(w.Height-v.H*scale)/2;
+            w.Width=v.W*scale;w.Height=v.H*scale;
+            if(w.IsVisible) v.Show(x,y);
+        }
+    }
+    void ChooseSize(int percent) {
+        ApplySize(percent);
+        s.Write();
+    }
     void Menu() {
         var m=tray.ContextMenuStrip.Items;
         m.Clear();
         void Add(string title,Action action)=>m.Add(title,null,(a,b)=>action());
+        if(bossWindow!=null) {Add(bossWindow.Journal?"Return to journal":"Return to boss",()=>FocusBoss());return;}
         Add("Open Deskpond",()=>Open());
+        Add("Tackle Shop",()=>Open(2));Add("Best Scores",()=>Open(3));
+        var sizes=new Forms.ToolStripMenuItem("Window size");
+        foreach(int percent in WindowSizes) {
+            var choice=new Forms.ToolStripMenuItem(percent==0?"Automatic":percent+"%",null,(sender,args)=>ChooseSize(percent));
+            choice.Checked=s.WindowPercent==percent;
+            sizes.DropDownItems.Add(choice);
+        }
+        m.Add(sizes);
         Add("Show a ripple",Surface);
         var practice=new Forms.ToolStripMenuItem("Practice");
         for(int i=0;i<4;i++) {
@@ -100,7 +143,8 @@ partial class Deskpond {
             practice.DropDownItems.Add(Encounter.Games[i],null,(a,b)=>Start(mode,0));
         }
         m.Add(practice);
-        Add("Choose Fish",()=>Open(1));
+        Add(s.RadioOn?"Hide Ripple FM":"Show Ripple FM",ToggleRadio);
+        Add("Choose Fish",()=>Open(7));
         Add(tank.IsVisible?"Hide Aquarium":"Show Aquarium",ToggleTank);
         var musicTitle=s.Silent(true)?"Aquarium Music (muted)":"Aquarium Music";
         m.Add(new Forms.ToolStripMenuItem(musicTitle,null,(a,b)=>ToggleAquariumMusic()){Checked=s.AquariumMusic});
@@ -109,12 +153,14 @@ partial class Deskpond {
             var size=new Forms.ToolStripMenuItem("Aquarium Size");
             foreach(int w in new[]{280,360,560,840,1120}) size.DropDownItems.Add(w+" px",null,(a,b)=>ResizeTank(w));
             m.Add(size);
+            TankMenu(m);
             Add("Arrange Decorations",()=>{Interact(true);arrange=true;});
         }
+        if(spot.IsVisible) Add("Cast now",CastSpot);
         Add(s.Paused?"Resume ripples":"Pause ripples",Pause);
 #if DESKPOND_STORE
         m.Add(new Forms.ToolStripSeparator());
-        m.Add(StoreButton,null,(a,b)=>StoreClick()).Enabled=!game.IsVisible && !storeBusy;
+        m.Add(StoreButton,null,(a,b)=>StoreClick()).Enabled=CanRestart && !storeBusy;
 #else
         if(!storeBuild) {
             m.Add(new Forms.ToolStripSeparator());
@@ -138,15 +184,20 @@ partial class Deskpond {
     string Theme(int hour=-1) {
         if(s.Silent(true)) return null;
         string tide=TideTheme(hour<0?DateTime.Now.Hour:hour);
-        if(!home.IsVisible&&!game.IsVisible) return tank.IsVisible&&s.AquariumMusic?tide:null;
+
         if(game.IsVisible&&!ended) return GameThemes[r.Mode];
+        if(bossWindow!=null&&!bossWindow.Journal) return null;
+        if(s.RadioOn) return s.RadioPaused?null:"Radio"+Stations[Station];
+        if(!home.IsVisible&&!game.IsVisible) return tank.IsVisible&&s.AquariumMusic?tide:null;
         return tide;
     }
+    double fadeFrom,fadeTo;
+    static bool Ambient(string name)=>TideThemes.Contains(name)||name.StartsWith("Radio",StringComparison.Ordinal);
     void AdvanceMusic(double time) {
         if(outgoing==null) return;
-        double mix=Min(1,(time-fadeStart)/2),gain=.19*s.Gain(true);
-        outgoing.Volume=gain*(1-mix);
-        music.Volume=gain*mix;
+        double mix=Min(1,(time-fadeStart)/2);
+        outgoing.Volume=fadeFrom*(1-mix);
+        music.Volume=fadeTo*mix;
         if(mix>=1) {outgoing.Pause();outgoing=null;}
     }
     void Audio() {
@@ -165,15 +216,17 @@ partial class Deskpond {
         if(music!=song) {
             outgoing?.Pause();
             outgoing=null;
-            if(song!=null&&music!=null&&TideThemes.Contains(name)&&TideThemes.Any(t=>themes.TryGetValue(t,out var p)&&p==music)) {
+            if(song!=null&&music!=null&&Ambient(name)&&themes.Any(pair=>pair.Value==music&&Ambient(pair.Key))) {
                 outgoing=music;
+                fadeFrom=music.Volume;
                 fadeStart=now;
                 song.Volume=0;
             } else music?.Pause();
             music=song;
             music?.Play();
         }
-        if(music!=null&&outgoing==null) music.Volume=.19*s.Gain(true);
+        fadeTo=name!=null&&name.StartsWith("Radio",StringComparison.Ordinal)?s.Level(true)/100.0:.19*s.Gain(true);
+        if(music!=null&&outgoing==null) music.Volume=fadeTo;
         if(!game.IsVisible||s.Silent(false)) {wind.Stop();winding=false;}
         if((!home.IsVisible&&!game.IsVisible)||s.Silent(false)) fx.Stop();
     }
@@ -189,39 +242,49 @@ partial class Deskpond {
     }
     void Close() {
         if(corner.IsVisible) corner.Shell.Hide();
-        cornerCycle=null;
+        radioPreview=false;
+        cornerCycle=null;catchCue=false;
         home.Shell.Hide();spot.Shell.Hide();game.Shell.Hide();
         Audio();Schedule();
     }
     void Open(int index=0) {
+        if(FocusBoss()) return;
         Close();page=index;tab=0;row=0;detail=-1;
+        if(page==0) arrived=now;
+        if(page==10) frameChoice=Max(0,Min(3,s.LakeFrame));
         home.Center();Audio();
     }
     void Surface() {
+        if(FocusBoss()) return;
         Close();
         ShowRipple();
     }
-    void ShowRipple() {
-#if DESKPOND_STORE
-        if(installing) return;
-#endif
+    void ShowRipple(bool scheduled=false) {
+        if(FocusBoss()) return;
         var a=SystemParameters.WorkArea;
         var mouse=Forms.Control.MousePosition;
         var dpi=VisualTreeHelper.GetDpi(home);
         for(int i=0;i<48;i++) {
-            double x=a.Left+Encounter.Rng.NextDouble()*Max(0,a.Width-148);
-            double y=a.Top+Encounter.Rng.NextDouble()*Max(0,a.Height-74);
-            var rect=new Rect(x-16,y-16,180,106);
+            double x=a.Left+Encounter.Rng.NextDouble()*Max(0,a.Width-spot.Shell.Width);
+            double y=a.Top+Encounter.Rng.NextDouble()*Max(0,a.Height-spot.Shell.Height);
+            var rect=new Rect(x-16,y-16,spot.Shell.Width+32,spot.Shell.Height+32);
             if(rect.Contains(new Point(mouse.X/dpi.DpiScaleX,mouse.Y/dpi.DpiScaleY))) continue;
             if(home.IsVisible&&rect.IntersectsWith(new Rect(home.Shell.Left,home.Shell.Top,home.Shell.Width,home.Shell.Height))) continue;
             if(tank.IsVisible&&rect.IntersectsWith(new Rect(tank.Shell.Left,tank.Shell.Top,tank.Shell.Width,tank.Shell.Height))) continue;
+            if(radio.IsVisible&&rect.IntersectsWith(new Rect(radio.Shell.Left,radio.Shell.Top,radio.Shell.Width,radio.Shell.Height))) continue;
+            boss=-1;
+            if(scheduled&&!s.NeedsFirstRipple&&!testing) {
+                if(s.OrdinaryRipples>=75||Encounter.Rng.Next(50)==0) {boss=Encounter.Pool(DateTime.Now.Hour);s.OrdinaryRipples=0;}
+                else s.OrdinaryRipples++;
+                s.Write();
+            }
             spot.Show(x,y);
             if(s.NeedsFirstRipple) {
                 s.FirstRippleShown=true;
                 s.Write();
                 Schedule();
             }
-            expires=now+25; return;
+            expires=now+(25); return;
         }
         Schedule();
     }
@@ -232,19 +295,15 @@ partial class Deskpond {
         return lastMode=bag.Dequeue();
     }
     void Start(int mode,int tier=-1) {
-#if DESKPOND_STORE
-        if(installing) return;
-#endif
+        if(FocusBoss()) return;
         bool bySpot=spot.IsVisible;
         Close();frame=null;r=new Encounter(s,mode,tier);ended=false;
-        if(bySpot) game.Show(spot.Shell.Left-130,spot.Shell.Top-68); else game.Center();
+        if(arrange) Interact(false);
+        if(bySpot) game.Show(spot.Shell.Left+(spot.Shell.Width-game.Shell.Width)/2,spot.Shell.Top+(spot.Shell.Height-game.Shell.Height)/2); else game.Center();
         var area=SystemParameters.WorkArea;
-        if(game.Shell.Left+game.Shell.Width>area.Right-224&&game.Shell.Top<area.Top+104)
-            game.Show(game.Shell.Left,area.Top+112);
-        cornerStart=watch.Elapsed.TotalSeconds;
-        corner.ClickThrough(true);
-        corner.Shell.Opacity=.4;
-        corner.Show(area.Right-224,area.Top+16);
+        if(game.Shell.Left+game.Shell.Width>area.Right-corner.Shell.Width-16&&game.Shell.Top<area.Top+corner.Shell.Height+16)
+            game.Show(game.Shell.Left,area.Top+corner.Shell.Height+24);
+        SyncCorner();
         Audio();Sound("cast");
     }
     Encounter frame;
@@ -256,29 +315,28 @@ partial class Deskpond {
         r.Tap(p);game.InvalidateVisual();
         if(r.Pause>0) Sound(r.Message.StartsWith("Miss")?"miss":r.Mode==2?"pop":"hook");
     }
+    bool catchCue;
     void Tick() {
         double t=watch.Elapsed.TotalSeconds,dt=Min(.1,t-now);now=t;
         if(music!=null&&musicHour!=DateTime.Now.Hour) Audio();
         AdvanceMusic(t);
         int delay=game.IsVisible&&!ended?16:tank.IsVisible||spot.IsVisible?40:350;
-        if(corner.IsVisible) {
-            double age=now-cornerResult;
-            if(ended&&age>=1.5) corner.Shell.Hide();
-            else {
-                delay=Min(delay,33);
-                corner.Shell.Opacity=ended?Min(1,3*(1.5-age)):Min(1,.4+5*(now-cornerStart));
-                corner.InvalidateVisual();
-            }
+        SyncCorner();
+        if(catchCue&&now-cornerResult>=LiftDelay+.42) {
+            catchCue=false;Sound(r.Score>=r.Goal?"catch":"miss");
         }
-        if(home.IsVisible&&page==0) {delay=Min(delay,100);home.InvalidateVisual();}
+        if(corner.IsVisible) delay=Min(delay,33);
+        if(game.IsVisible&&ended&&now-cornerResult<FinishAt)game.InvalidateVisual();
+        if(radio.IsVisible) {delay=Min(delay,radioPreview?33:100);radio.InvalidateVisual();}
+        if(home.IsVisible&&(page==0||page==2||page==10)) {delay=Min(delay,100);home.InvalidateVisual();}
         if(clock.Interval.TotalMilliseconds!=delay) clock.Interval=TimeSpan.FromMilliseconds(delay);
         if(tank.IsVisible) {Swim(dt);tank.InvalidateVisual();}
         if(game.IsVisible&&!ended) {
             if(r.Tick(dt)) {
-                ended=true; earned=s.Finish(r);s.Write();Audio();
-                cornerResult=now;
-                cornerCycle=r.Score>=r.Goal?new SwimCycle(r.Id):null;
-                Sound(r.Score>=r.Goal?"catch":"miss");
+                ended=true; earned=s.Finish(r);s.Write();Flush();Audio();
+                cornerResult=now;catchCue=true;
+                cornerCycle=r.Score>=r.Goal?new Swimmer(r.Id,0).Cycle:null;
+                if(!r.Practice && earned>0 && s.Automatic) tankPage=Array.IndexOf(s.Collected(),r.Id)/6;
             }
             bool pull=!ended&&r.Mode==1&&r.OnFish&&!s.Silent(false)&&!testing;
             if(pull!=winding) {winding=pull;if(pull)wind.Play();else wind.Pause();}
@@ -286,21 +344,18 @@ partial class Deskpond {
         } else if(spot.IsVisible) {
             if(now>=expires) spot.Shell.Hide(); else spot.InvalidateVisual();
         } else if(now>=next&&!game.IsVisible) {
+            if(bossWindow!=null) return;
             if(home.IsVisible&&!(page==0&&s.NeedsFirstRipple)) return;
             if(!s.Allowed(DateTime.Now)) Schedule();
-            else if(home.IsVisible) ShowRipple();
-            else Surface();
+            else {
+                if(!home.IsVisible) Close();
+                ShowRipple(true);
+            }
         }
     }
     void Ripple() {
         var v=spot;
-        v.D.DrawEllipse(new SolidColorBrush(Color.FromArgb(86,9,92,142)),null,new Point(74,40),66,24);
-        for(int i=0;i<3;i++) {
-            double u=(now*.5+i/3.0)%1;
-            v.D.PushOpacity(1-u);
-            v.D.DrawEllipse(null,new Pen(B(0xb9ffff),2),new Point(74,40),20+50*u,6+20*u);
-            v.D.Pop();
-        }
-        v.Bobber(74,33+3*Sin(now*4),FloatColor);
+        v.SurfaceRipple(now);
+        if(boss>=0) BossRipple();
     }
 }

@@ -15,7 +15,7 @@ partial class Deskpond {
     string StoreButton=>installing?"Updating…":storeBusy?"Checking…":storeReady?"Update now":"Check for updates";
 
     async void StoreClick() {
-        if(game.IsVisible||storeBusy) return;
+        if(!CanRestart||storeBusy) return;
         if(!home.IsVisible||page!=4) Open(4);
         bool Confirm()=>MessageBox.Show(home.Shell,
             "Save progress and update Deskpond now? Microsoft Store may close the game. Reopen it from Start after the update.",
@@ -24,11 +24,11 @@ partial class Deskpond {
     }
 
     async Task<bool> RunStoreUpdate(Func<bool> confirm,Func<bool,Task<int>> request) {
-        if(storeBusy||game.IsVisible) return false;
+        if(storeBusy||!CanRestart) return false;
         storeBusy=true;
         try {
             if(storeReady) {
-                if(!confirm()||game.IsVisible) return false;
+                if(!confirm()||!CanRestart) return false;
                 try { s.Write(); }
                 catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException) {
                     storeStatus="Could not save progress. Update stopped.";

@@ -17,11 +17,266 @@ func render(_ name: String, width: Int, height: Int, draw: () -> Void) throws {
 
 @main
 struct Check {
+    static func recordChecks() throws {
+        var save = Save()
+        precondition(Catch.weightScale.count == Species.count)
+        for fish in Species.catalog.joined() {
+            let catchOfDay = Catch(tide:fish.tide, index:fish.poolIndex, mm:fish.length.lowerBound*10)
+            precondition(catchOfDay.gameWeightMG(condition:0.86) > 0)
+        }
+        let date = Date()
+        let midnight = Calendar.current.startOfDay(for: date)
+        let yesterday = midnight.addingTimeInterval(-1)
+        save.book["Clownfish"] = Record(history:[
+            Landing(date:yesterday,mm:125),
+            Landing(weightMG:8100,date:midnight,mm:70),
+            Landing(weightMG:6100,date:date,mm:75)
+        ],number:4,best:130)
+        save.book["Lionfish"] = Record(history:[Landing(weightMG:700000,date:date,mm:370)],number:1,best:370)
+        save.book["King Crab"] = Record(history:[Landing(date:yesterday,mm:990)],number:1,best:990)
+        save.book["Whale Shark"] = Record(history:[Landing(weightMG:12000000000,date:date,mm:12500)],number:1,best:12500)
+        save.book["Blue-ringed Octopus"] = Record(history:[Landing(weightMG:68000,date:date,mm:180)],number:1,best:180)
+        let rows = save.records(on:date, sortedBy:.count)
+        precondition(rows.count == 4 && rows[0].count == 2 && rows[0].length == 75 && rows[0].weight == 8100)
+        precondition(rows.filter { $0.grade.rawValue >= 2 }.reduce(0) { $0 + $1.count } == 3)
+        precondition(save.records(on:yesterday,sortedBy:.length).first?.fish.name == "King Crab")
+        let all = save.records(on:nil,sortedBy:.weight)
+        precondition(all.first?.weight == 12000000000 && all.last?.weight == nil && all.count == 5)
+        precondition(all.reduce(0) { $0 + $1.count } == save.total)
+        precondition(all.first { $0.fish.name == "Clownfish" }?.length == 130)
+        let old = try JSONDecoder().decode(Landing.self,from:Data(#"{"date":1,"mm":125}"#.utf8))
+        precondition(old.weightMG == nil)
+        let board = Board(frame:NSRect(origin:.zero,size:Board.fullSize))
+        board.page = .records
+        try render("records-empty",width:432,height:508) { board.draw(board.bounds) }
+        board.save = try JSONDecoder().decode(Save.self,from:JSONEncoder().encode(save))
+        precondition(board.save.records(on:nil, sortedBy:.weight).first?.weight == 12000000000)
+        board.recordSort = .weight
+        try render("records",width:432,height:508) { board.draw(board.bounds) }
+        precondition(board.buttons.allSatisfy { board.bounds.contains($0.0) })
+        print("Record checks passed for day boundaries, undated saves, separate bests, weight and rarity.")
+    }
+
+    static func currentChecks() throws {
+        let now = Date()
+        for kind in Bait.allCases {
+            var player = Save()
+            precondition(!player.buyBait(kind, at: now))
+            player.coins = 1000
+            precondition(player.buyBait(kind, at: now))
+            let end = now.addingTimeInterval(Double(kind.offer.hours * 3600))
+            let restored = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(player))
+            precondition(restored.bait(at: end.addingTimeInterval(-1))?.kind == kind)
+            precondition(restored.bait(at: end) == nil)
+            precondition(!player.buyBait(.bread, at: now))
+            precondition(player.coins == 1000 - kind.offer.price)
+            precondition(player.buyBait(.bread, at: end))
+            for current in FishingCurrent.allCases {
+                var weights = [Int](repeating:0, count:5)
+                for ticket in 0..<1000 { weights[Grade.roll(ticket, current:current, bait:kind).rawValue] += 1 }
+                precondition(weights == current.odds(with:kind).map { $0 * 10 })
+                precondition(weights[0] < current.odds[0] * 10 && weights[1] == 280)
+            }
+        }
+        let counts = [[520,280,140,50,10], [450,280,180,70,20], [380,280,210,100,30]]
+        let board = Board(frame: NSRect(origin: .zero, size: Board.fullSize))
+        board.page = .currents
+        try render("currents-locked", width:432, height:508) { board.draw(board.bounds) }
+        for current in FishingCurrent.allCases {
+            var tickets = [Int](repeating:0, count:5)
+            for i in 0..<1000 { tickets[Grade.roll(i, current: current).rawValue] += 1 }
+            precondition(tickets == counts[current.rawValue])
+            for grade in Grade.allCases {
+                let index = grade.rawValue * Species.perGrade
+                let fish = Catch(tide: .morning, index: index, mm: Species.catalog[0][index].length.upperBound * 10)
+                for mode in ReelGame.allCases {
+                    var game = Fight(fish:fish, rod:0, mode:mode, current:current, phase:0)
+                    let baseline = Fight(fish:fish, rod:0, mode:mode, phase:0)
+                    let goals = mode == .bubbles ? [250,325,365,395,400] : [250,325,365,395,425]
+                    precondition(baseline.threshold == goals[grade.rawValue])
+                    if mode.timing && current == .calm && grade.rawValue >= Grade.epic.rawValue {
+                        var close = baseline
+                        for turn in 0..<5 {
+                            let okay = grade == .epic && turn == 4
+                            let offset = okay ? close.timingWindow * 0.9 : close.timingGreat * 0.9
+                            close.tap(at:close.tapTarget, displayedOffset:offset)
+                            close.tick(0.6, held:false)
+                        }
+                        precondition(close.won && close.points == close.threshold)
+                    }
+                    precondition(game.threshold == baseline.threshold + current.rawValue * 15)
+                    precondition(abs(game.beat * current.speed - baseline.beat) < 0.00001)
+                    precondition(abs(game.lifetime * current.speed - baseline.lifetime) < 0.00001)
+                    if mode == .chase {
+                        game.time = 0.1
+                        var reference = baseline
+                        reference.time = game.time * current.speed
+                        precondition(game.target == reference.target)
+                        game.time = 0
+                        for _ in 0..<100 {
+                            game.moveLure(to: game.target)
+                            game.tick(0.05, held:true)
+                        }
+                    } else {
+                        for _ in 0..<5 {
+                            game.elapsed = mode.timing ? game.beat : 0.25
+                            game.tap(at:game.tapTarget)
+                            game.tick(0.6, held:false)
+                        }
+                    }
+                    precondition(game.won && game.points == 500)
+                    game.points = game.threshold - 1
+                    precondition(!game.won)
+                    game.points += 1
+                    precondition(game.won)
+                }
+            }
+            if current == .calm { continue }
+            var player = Save()
+            player.angler = Angler(rank:current.rank-1)
+            player.select(current)
+            precondition(player.current == .calm)
+            player.angler = Angler(rank:current.rank)
+            player.select(current)
+            precondition(player.current == current)
+            player = Save()
+            for _ in 1..<current.catches { player.land(Catch(tide:.morning,index:2,mm:82)) }
+            player.select(current)
+            precondition(player.current == .calm)
+            player.land(Catch(tide:.morning,index:2,mm:82))
+            player.select(current)
+            board.save = try JSONDecoder().decode(Save.self,from:JSONEncoder().encode(player))
+            precondition(board.save.current == current)
+        }
+        try render("currents", width:432, height:508) { board.draw(board.bounds) }
+        board.page = .lake
+        try render("lake-wild", width:432, height:508) { board.draw(board.bounds) }
+        print("Currents passed 3,000 tickets, rank and catch gates, save roundtrip and 60 game combinations.")
+    }
+
+    static func costumeChecks() throws {
+        precondition(Outfit.all.count == Species.count && Set(Outfit.all.map(\.name)).count == Species.count)
+        let creatures = Species.byID
+        for scene in CostumeScene.allCases {
+            let fish = creatures[scene.rawValue]
+            precondition(fish.sprite == scene.rawValue && SwimCycle(fish, dressed:true).pixelAligned)
+            let art = scene.render(fish)
+            precondition(art.width == 204 && art.height == 132)
+        }
+        let atlas = NSImage(contentsOf:Bundle.main.resourceURL!.appendingPathComponent("Creatures.png"))!
+            .cgImage(forProposedRect:nil,context:nil,hints:nil)!
+        for id in creatures.indices where id != 15 && id != 92 {
+            let fish = creatures[id]
+            precondition(CostumeScene(rawValue:id) == nil)
+            precondition(SwimCycle(fish, dressed:true).pixelAligned == SwimCycle(fish).pixelAligned)
+            if id >= Species.atlasCount {
+                let base = try Data(contentsOf:Bundle.main.url(forResource:"Reef\(id)",withExtension:"png")!)
+                let outfit = try Data(contentsOf:Bundle.main.url(forResource:"Reef\(id)Outfit",withExtension:"png")!)
+                precondition(base != outfit && SwimCycle(fish).pixelAligned)
+                for sheet in [base,outfit] {
+                    let png = NSBitmapImageRep(data:sheet)!
+                    precondition(png.pixelsWide == 1920 && png.pixelsHigh == 900)
+                }
+                continue
+            }
+            if id == 2 { continue }
+            let base = atlas.cropping(to:fish.crop)!
+            let dressed = Outfit.all[id].dressed(base,id:id).image
+            let ctx = CGContext(data:nil,width:204,height:132,bitsPerComponent:8,bytesPerRow:816,
+                                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(base,in:CGRect(origin:.zero,size:fish.crop.size))
+            let original = ctx.data!.assumingMemoryBound(to:UInt8.self)
+            let pixels = dressed.dataProvider!.data! as Data
+            var changed = 0
+            for i in stride(from:0,to:pixels.count,by:4) {
+                precondition(original[i+3] > 128 || pixels[i+3] <= 128, "Detached marking on \(fish.name)")
+                if abs(Int(original[i]) - Int(pixels[i])) > 10 { changed += 1 }
+            }
+            precondition(changed > 30, "Missing markings on \(fish.name)")
+        }
+        for scene in [CostumeScene.cloud, .moon] {
+            let fish = creatures[scene.rawValue]
+            let swimmer = SwimCycle(fish)
+            let first = scene.render(fish, swimmer:swimmer)
+            let next = scene.render(fish, swimmer:swimmer, phase:.pi/2)
+            precondition(first.width == 240 && first.height == 180)
+            precondition(first.dataProvider!.data! as Data != next.dataProvider!.data! as Data)
+        }
+        print("\(CostumeScene.allCases.count) ray scenes and native motion for the remaining costumes passed.")
+        precondition(Grade.allCases.map(\.costumeGoal) == [25,18,12,6,3])
+        var profile = Save()
+        for fish in Species.catalog.joined() {
+            let catchOfDay = Catch(tide: fish.tide, index:fish.poolIndex, mm: fish.length.lowerBound * 10)
+            var fight = Fight(fish: catchOfDay, rod: 0, mode: .dial, hits: 5, points: 500)
+            fight.practice = true
+            _ = profile.complete(fight) { _ in preconditionFailure("Practice rolled a collectible") }
+            fight.practice = false
+            fight.points = 0
+            _ = profile.complete(fight) { _ in preconditionFailure("Escaped catch rolled a collectible") }
+            fight.points = 500
+            var draws: [Int] = []
+            let plain = profile.complete(fight) { draws.append($0); return $0 - 1 }
+            precondition(!plain.costume && !plain.anglerCat && draws == [1000])
+            precondition(profile.book[fish.name]?.number == 1)
+            let goal = fish.grade.costumeGoal
+            for _ in 2..<goal {
+                let progress = profile.complete(fight) { precondition($0 == 1000); return 1 }
+                precondition(!progress.costume && profile.book[fish.name]?.wearing == nil)
+            }
+            let special = profile.complete(fight) { precondition($0 == 1000); return 1 }
+            precondition(profile.book[fish.name]?.number == goal && profile.book[fish.name]?.history?.last?.costume == true)
+            precondition(special.costume && !special.anglerCat && profile.dressed(fish) && special.base == plain.base)
+            let repeatCatch = profile.complete(fight) { precondition($0 == 1000); return 1 }
+            precondition(!repeatCatch.costume && profile.book[fish.name]?.history?.filter { $0.costume == true }.count == 1)
+        }
+        precondition(profile.costumeCount == Species.count && profile.anglerCat == nil)
+        let clown = Fight(fish: Catch(tide: .morning, index: 2, mm: 91), rod: 0, mode: .dial, hits: 5, points: 500)
+        let cat = profile.complete(clown) { precondition($0 == 1000); return 0 }
+        precondition(cat.anglerCat && !cat.costume)
+        precondition(profile.catUnlockedAt == profile.book["Clownfish"]?.history?.last?.date)
+        profile.anglerCat = false
+        profile.book["Clownfish"]?.wearing = false
+        let data = try JSONEncoder().encode(profile)
+        var saved = try JSONDecoder().decode(Save.self, from: data)
+        _ = saved.complete(clown) { _ in preconditionFailure("Hidden collectible rerolled") }
+        precondition(saved.anglerCat == false && saved.costumeCount == Species.count && !saved.dressed(clown.fish.species))
+        precondition(saved.catUnlockedAt == profile.catUnlockedAt && saved.catUnlockedAt != nil)
+        let catPNG = CatchCard.cat(saved.catUnlockedAt).renderPNG()
+        let image = NSBitmapImageRep(data:catPNG)!
+        precondition(image.pixelsWide == 1080 && image.pixelsHigh == 1350)
+        precondition(catPNG != CatchCard.cat(nil).renderPNG())
+        let log = saved.book["Clownfish"]!.history!
+        let regular = CatchCard.fish(clown.fish.species,log[0]).renderPNG()
+        var dressed = log[0]
+        dressed.costume = true
+        precondition(regular != CatchCard.fish(clown.fish.species,dressed).renderPNG())
+        print("Catch cards passed PNG size, date, save, legacy cat and costume checks.")
+        let board = Board(frame: NSRect(origin:.zero,size:Board.fullSize))
+        board.page = .journal
+        board.save = profile
+        try render("wardrobe",width:432,height:508) { board.draw(board.bounds) }
+        board.save = Save()
+        board.fight = clown
+        for _ in 1..<clown.fish.grade.costumeGoal { board.save.land(clown.fish) }
+        board.selection = 2
+        try render("clownProgress",width:432,height:508) { board.draw(board.bounds) }
+        board.result = board.save.complete(clown) { _ in 0 }
+        precondition(board.result.costume && board.result.anglerCat)
+        try render("clownHistory",width:432,height:508) { board.draw(board.bounds) }
+        board.page = .landed
+        board.setFrameSize(Board.playSize)
+        try render("bigTop",width:360,height:246) { board.draw(board.bounds) }
+        print("All \(Species.count) costumes, per-species milestones, independent fishing cat, practice, duplicates and persistence passed.")
+    }
+
     static func habitatChecks() {
         let placement = DecorPlacement(288, 241, 138)
         let school = Species.catalog[0]
         for species in Species.catalog.joined() {
             var swimmer = Swimmer(species, slot: 1)
+            let articulated = species.sprite >= Species.atlasCount || ["Sea Nettle", "Moon Jelly", "Nautilus", "Vampire Squid", "Giant Squid", "Cuttlefish"].contains(species.name)
+                || species.name.hasSuffix("Octopus") || species.name.hasSuffix("Crab")
+            precondition((swimmer.cycle?.pixelAligned == true) == articulated)
             swimmer.visit = swimmer.destination(.wreck, at: placement)
             for _ in 0..<450 {
                 swimmer.step(0.05, food: nil, neighbors: [], pointer: nil, decor: [placement.frame])
@@ -38,6 +293,15 @@ struct Check {
         precondition(crab.beat > phase && crab.center.x > 288 && crab.center.y == 218 && crab.facing == 1)
         for id in [2, 12, 13, 14, 18, 30] { precondition(Swimmer(school[id], slot: 0).cycle != nil) }
         var clown = Swimmer(school[2], slot: 1)
+        for offset in [-24.0, 24.0] {
+            var scout = clown
+            scout.nextChange = 2
+            scout.goal.x += 100
+            scout.cruise = 28
+            let boss = CGPoint(x: scout.center.x + 45, y: scout.center.y + offset)
+            scout.step(1.0/30, food: nil, neighbors: [], pointer: nil, decor: [], bosses: [boss])
+            precondition(scout.velocity.dy * offset < 0)
+        }
         let trip = clown.destination(.wreck, at: placement)!
         precondition(trip.shelter && placement.frame.contains(trip.target))
         precondition(clown.destination(.wreck, at: DecorPlacement(288, 241, 32))?.shelter == false)
@@ -149,6 +413,20 @@ struct Check {
         defer { store.removePersistentDomain(forName: suite) }
         let original = Data(#"{"owned":[0,3,2,25],"angler":{"rank":8,"progress":1,"modes":[]},"quiet":true,"float":0,"paused":false,"theme":1,"coins":4297,"book":{"Clownfish":{"history":[{"mm":98,"date":721692800}],"number":1,"best":98},"Whale Shark":{"best":8522,"history":[{"date":721692800,"mm":8522}],"number":1}},"rod":2,"bestScores":{"fishing.Gold Dial.0":500},"lineup":[2,32],"layouts":{"40":{"25":{"x":348,"size":87,"bottom":242}}},"decorations":[25],"pace":2}"#.utf8)
         var legacy = try JSONDecoder().decode(Save.self, from: original)
+        var collector = legacy
+        collector.book["Clownfish"]?.number = 25
+        collector.book["Moon Jelly"] = Record(number:24)
+        collector.book["Pumpkinseed"] = Record(wearing:true,number:3)
+        collector.book["Golden Shiner"] = Record(wearing:false,number:2)
+        collector.persist(to:store)
+        let migrated = try Save.load(from:store,version:"1.14.4")
+        precondition(migrated.book["Clownfish"]?.wearing == false && migrated.book["Moon Jelly"]?.wearing == nil)
+        precondition(migrated.book["Pumpkinseed"]?.wearing == true && migrated.book["Golden Shiner"]?.wearing == false)
+        precondition(migrated.total == collector.total && migrated.coins == collector.coins && migrated.anglerCat == nil)
+        precondition(migrated.book["Clownfish"]?.history?.first?.costume == nil && migrated.costumeCount == 3)
+        migrated.persist(to:store)
+        let again = try Save.load(from:store,version:"1.14.4")
+        precondition(again.costumeCount == 3 && again.total == collector.total)
         legacy.pace = 3
         store.set(try JSONEncoder().encode(legacy), forKey: Save.key)
         let upgraded = try Save.load(from: store, version: "1.12")
@@ -196,40 +474,42 @@ struct Check {
             for grade in Grade.allCases {
                 let index = grade.rawValue * Species.perGrade
                 let fish = Catch(tide:.morning, index:index, mm:Species.catalog[0][index].length.upperBound * 10)
-                for rod in [0,1,2,6] {
-                    var round = Fight(fish:fish, rod:rod, mode:mode)
-                    for _ in 0..<Fight.attempts {
-                        let beat = round.beat, window = round.timingWindow, line = round.timingPerfect
-                        precondition(line < round.timingGreat && round.timingGreat < window)
-                        precondition(2 * line / round.ringSpeed >= 1.0/60)
-                        for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
-                            (round.timingGreat,85,"Great"),(round.timingGreat+0.001,55,"Okay"),
-                            (window,55,"Okay"),(window+0.001,0,"Miss")] {
-                            for sign in [-1.0,1.0] {
-                                var tap = round
-                                tap.tap(at:.zero,displayedOffset:sign*error)
-                                precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
-                                precondition(tap.ringRadius == round.ringRadius && tap.timingWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
-                                tap.tap(at:.zero,displayedOffset:0)
-                                precondition(tap.points == round.points + points)
-                                tap.tick(0.6,held:false)
-                                if points == 0 {
-                                    precondition(tap.misses == 1 && tap.ringRadius == round.ringRadius && tap.beat == beat && tap.timingWindow == window)
-                                } else if !tap.finished {
-                                    precondition(tap.beat < beat && tap.timingWindow < window && tap.timingPerfect < line)
-                                    if mode == .rings { precondition(tap.ringRadius < round.ringRadius && tap.ringSpeed > round.ringSpeed) }
+                for current in FishingCurrent.allCases {
+                    for rod in [0,1,2,6] {
+                        var round = Fight(fish:fish, rod:rod, mode:mode, current:current)
+                        for _ in 0..<Fight.attempts {
+                            let beat = round.beat, window = round.timingWindow, line = round.timingPerfect
+                            precondition(line < round.timingGreat && round.timingGreat < window)
+                            precondition(2 * line / round.ringSpeed >= 1.0/60)
+                            for (error,points,label) in [(line,100,"Perfect"),(line+0.001,85,"Great"),
+                                (round.timingGreat,85,"Great"),(round.timingGreat+0.001,55,"Okay"),
+                                (window,55,"Okay"),(window+0.001,0,"Miss")] {
+                                for sign in [-1.0,1.0] {
+                                    var tap = round
+                                    tap.tap(at:.zero,displayedOffset:sign*error)
+                                    precondition(tap.lastPoints == points && tap.feedback.hasPrefix(label))
+                                    precondition(tap.ringRadius == round.ringRadius && tap.timingWindow == window && tap.beat == beat && tap.lastOffset == sign*error)
+                                    tap.tap(at:.zero,displayedOffset:0)
+                                    precondition(tap.points == round.points + points)
+                                    tap.tick(0.6,held:false)
+                                    if points == 0 {
+                                        precondition(tap.misses == 1 && tap.ringRadius == round.ringRadius && tap.beat == beat && tap.timingWindow == window)
+                                    } else if !tap.finished {
+                                        precondition(tap.beat < beat && tap.timingWindow < window && tap.timingPerfect < line)
+                                        if mode == .rings { precondition(tap.ringRadius < round.ringRadius && tap.ringSpeed > round.ringSpeed) }
+                                    }
                                 }
                             }
+                            round.elapsed = beat
+                            round.tap(at:.zero)
+                            round.tick(0.6,held:false)
                         }
-                        round.elapsed = beat
-                        round.tap(at:.zero)
-                        round.tick(0.6,held:false)
+                        precondition(round.finished && round.points == 500)
                     }
-                    precondition(round.finished && round.points == 500)
                 }
             }
         }
-        print("Rings and Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers.")
+        print("Rings and Gold Dial edges, feedback freeze, hit progression and 60 Hz timing passed for all tiers and currents.")
     }
 
     static func main() throws {
@@ -239,10 +519,13 @@ struct Check {
         var counts = [Int](repeating: 0, count: 5)
         for i in 0..<1000 { counts[Grade.roll(i).rawValue] += 1 }
         precondition(counts == [520, 280, 140, 50, 10])
-        let creatures = Species.catalog.flatMap { $0 }
-        precondition(creatures.count == 105 && Set(creatures.map(\.name)).count == 105)
-        precondition(Set(creatures.map(\.fact)).count == 105)
-        precondition(Species.catalog.allSatisfy { $0.count == Species.perGrade * Grade.allCases.count })
+        let creatures = Species.byID
+        precondition(creatures.count >= 106 && Set(creatures.map(\.name)).count == Species.count)
+        precondition(Set(creatures.map(\.fact)).count == Species.count)
+        for (id,fish) in creatures.enumerated() {
+            precondition(fish.sprite == id && Species.slots[fish.tide.rawValue][fish.grade.rawValue].contains(fish.poolIndex))
+        }
+        precondition(Species.slots.joined().allSatisfy { $0.count >= Species.perGrade })
         var mix = ReelMix()
         var last: ReelGame?
         for _ in 0..<1000 {
@@ -491,7 +774,7 @@ struct Check {
             precondition(waits.max()! > window.upperBound - (window.upperBound - window.lowerBound) * 0.05)
             print("Ripple range passed", Save.rates[index].label, window)
         }
-        print("Passed 30,000 rolls, all 105 fights, payouts, gear and save roundtrip")
+        print("Passed 30,000 rolls, all \(Species.count) fights, payouts, gear and save roundtrip")
         let area = CGRect(x: -1440, y: 0, width: 1440, height: 900)
         let pointer = CGPoint(x: -300, y: 740)
         let window = CGRect(x: -1300, y: 220, width: 432, height: 508)
@@ -507,24 +790,54 @@ struct Check {
         precondition(centerHits > 100)
         print("5,000 random positions passed, including", centerHits, "central spots")
         _ = NSApplication.shared
-        let fish = Species.catalog[0][2]
-        let cycle = Swimmer(fish,slot:0).cycle
-        for caught in [true,false] {
-            for i in [6,12,18,25] {
-                let age = Double(i)/20
-                let lift = CatchLift(age)
-                try render("corner-\(caught)-\(i)",width:208,height:88) {
-                    lake(.afternoon,age,Save(),lift:lift,emptyHook:!caught)
-                    if caught { lift.drawFishOnLine(fish,cycle:cycle) }
+        let frame = CatCorner.frame(in:area)
+        precondition(area.maxX-frame.maxX == 16 && area.maxY-frame.maxY == 16)
+        let model = Board(frame:NSRect(origin:.zero,size:Board.fullSize))
+        let corner = CatCorner(board:model)
+        let panel = overlay(corner)
+        precondition(panel.ignoresMouseEvents && panel.styleMask.contains(.nonactivatingPanel))
+        precondition(corner.bounds.size == frame.size)
+        model.tide = .afternoon
+        let fish = Species.byID[2]
+        for won in [true,false] {
+            corner.caught = won ? fish : nil
+            corner.cycle = won ? Swimmer(fish,slot:0).cycle : nil
+            let poses = CommandLine.arguments.contains("--corner-preview") ? Array(0..<60) : [6,26,36,48]
+            for i in poses {
+                model.time = Double(i)/20
+                corner.finishedAt = i < 30 ? nil : 1.5
+                try render("corner-\(won)-\(i)",width:624,height:264) {
+                    pixels(0,0,3) { corner.draw(corner.bounds) }
                 }
             }
         }
-        for frame in 16..<32 {
-            try render("wave-\(frame)",width:208,height:88) {
-                lake(.afternoon,Double(frame-16)/10,Save(),greeting:frame)
-            }
-        }
-        print("Cat corner catch and miss poses rendered.")
+        print("Upper-right passive panel, cast, landing and empty hook rendered.")
+        try recordChecks()
+        try currentChecks()
+        try costumeChecks()
+        var boardSave = Save()
+        let clownWin = Fight(fish: Catch(tide:.morning,index:2,mm:91),rod:0,mode:.dial,hits:5,points:500)
+        _ = boardSave.complete(clownWin)
+        precondition(boardSave.daily == nil)
+        boardSave.daily = DailyProfile()
+        var rehearsal = clownWin
+        rehearsal.practice = true
+        _ = boardSave.complete(rehearsal)
+        precondition(boardSave.daily!.waiting.isEmpty)
+        boardSave.daily!.weights = true
+        _ = boardSave.complete(clownWin)
+        precondition(boardSave.daily!.waiting.first?.mg == boardSave.book[clownWin.fish.species.name]?.history?.last?.weightMG)
+        let firstBatch = boardSave.daily!.waiting
+        boardSave = try JSONDecoder().decode(Save.self,from:JSONEncoder().encode(boardSave))
+        precondition(firstBatch.count == 1 && boardSave.daily!.waiting == firstBatch)
+        _ = boardSave.complete(clownWin)
+        boardSave.daily!.accept(firstBatch)
+        boardSave.daily!.accept(firstBatch)
+        precondition(boardSave.daily!.waiting.count == 1 && boardSave.daily!.waiting != firstBatch)
+        boardSave.daily!.leaving = true
+        _ = boardSave.complete(clownWin)
+        precondition(boardSave.daily!.waiting.count == 1)
+        print("Offline queue, opt-in, restart, retry, practice and deletion checks passed.")
         habitatChecks()
         for dimension in [16, 32, 128, 256, 512] {
             for scale in [1, 2] {
@@ -566,7 +879,7 @@ struct Check {
         let board = Board(frame: NSRect(x: 0, y: 0, width: 432, height: 508))
         board.save = Save()
         board.tide = .night
-        board.updateVersion = "1.13.4"
+        board.updateVersion = "1.14.0"
         try render("update", width: 432, height: 508) { board.draw(board.bounds) }
         board.updateVersion = nil
         board.fight = Fight(fish: Catch(tide: .night, index: 29, mm: 10107), rod: 0)
@@ -743,6 +1056,14 @@ struct Check {
             try render(name, width: 864, height: 1016) { pixels(0, 0, 2) { board.draw(board.bounds) } }
             precondition(board.buttons.allSatisfy { board.bounds.contains($0.0) })
         }
+        board.showBait = true
+        try render("bait", width: 864, height: 1016) { pixels(0, 0, 2) { board.draw(board.bounds) } }
+        precondition(board.buttons.filter { if case .buyBait = $0.1 { return true }; return false }.count == 4)
+        precondition(board.save.buyBait(.glow, at: Date()))
+        try render("bait-active", width: 864, height: 1016) { pixels(0, 0, 2) { board.draw(board.bounds) } }
+        precondition(!board.buttons.contains { if case .buyBait = $0.1 { return true }; return false })
+        board.showBait = false
+        board.save = sample
         board.shopItem = .fan
         try render("shop-arrange", width: 864, height: 1016) { pixels(0, 0, 2) { board.draw(board.bounds) } }
         for item in ShopTab.decor.items where !sample.equipped(item) { sample.equip(item.rawValue) }
@@ -775,9 +1096,42 @@ struct Check {
         old = save.book["American Eel"]!
         precondition(old.undated == 2 && old.best == 608 && old.history?.count == 1)
         try render("ripple", width: 144, height: 68) { ripple(1.5) }
-        try render("collection", width: 1008, height: 2100) {
-            tile(0, 0, 1008, 2100, panelColor)
-            for (i, species) in Species.catalog.flatMap({ $0 }).enumerated() {
+        precondition(Bundle.main.url(forResource: "BossTides", withExtension: "html") != nil)
+        final class BossProgress: UserDefaults {
+            var wins = [0, 0, 0]
+            override func integer(forKey key: String) -> Int {
+                guard let tide = Tide.allCases.first(where: { $0.bossKey == key }) else { return 0 }
+                return wins[tide.rawValue]
+            }
+        }
+        let ledger = BossProgress()
+        var collection = Save()
+        for tide in Tide.allCases {
+            ledger.wins[tide.rawValue] = 4
+            let locked = BossStock(store: ledger)
+            locked.toggle(tide, in: &collection)
+            precondition(!locked.visible(tide, collection) && collection.hiddenBosses?.isEmpty != false)
+            ledger.wins[tide.rawValue] = 5
+            let captured = BossStock(store: ledger)
+            precondition(captured.visible(tide, collection))
+            captured.toggle(tide, in: &collection)
+            collection = try JSONDecoder().decode(Save.self, from: JSONEncoder().encode(collection))
+            precondition(!captured.visible(tide, collection))
+            captured.toggle(tide, in: &collection)
+        }
+        tank.stock(collection, store: ledger)
+        precondition(tank.residents.count == 3 && collection.anglerCat == nil)
+        collection.anglerCat = true
+        tank.stock(collection, store: ledger)
+        for _ in 0..<48 { tank.advance(0.1) }
+        try render("boss-aquarium", width: 560, height: 258) { tank.draw(tank.bounds) }
+        for tide in Tide.allCases {
+            try render("boss-" + tide.name, width: 144, height: 68) { ripple(1.5, boss: tide) }
+        }
+        let fullHeight = (Species.count+6)/7*140
+        try render("collection", width: 1008, height: fullHeight) {
+            tile(0, 0, 1008, fullHeight, panelColor)
+            for (i, species) in Species.byID.enumerated() {
                 let x = i % 7 * 144
                 let y = i / 7 * 140
                 pixels(x + 4, y + 16, 4) { drawFish(species) }

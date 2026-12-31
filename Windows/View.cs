@@ -9,7 +9,7 @@ using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using static System.Math;
 
-class View : FrameworkElement {
+partial class View : FrameworkElement {
     public readonly Window Shell;
     public readonly double W,H;
     public Action Paint;
@@ -27,8 +27,11 @@ class View : FrameworkElement {
         src.Freeze(); return src;
     }
     public static BitmapSource Pond=Load("Pond.png"), Atlas=Load("Creatures.png"), Decor=Load("Decor.png"), Waters=Load("Waters.png");
-    static BitmapSource[] fish=new BitmapSource[105], things=new BitmapSource[8], scenes=new BitmapSource[4];
-    public static BitmapSource Sprite(int n)=>fish[n]??(fish[n]=new CroppedBitmap(Atlas,new Int32Rect(n%7*204,n/7*132,204,132)));
+    static BitmapSource[] fish=new BitmapSource[Catalog.Fish.Length], things=new BitmapSource[8], scenes=new BitmapSource[4];
+    public const int AtlasCount=105;
+    public static BitmapSource Reef(int id,bool dressed)=>Load("Reef"+id+(dressed?"Outfit":"")+".png");
+    public static BitmapSource ReefPortrait(int id,bool dressed)=>new CroppedBitmap(Reef(id,dressed),new Int32Rect(18,24,204,132));
+    public static BitmapSource Sprite(int n)=>fish[n]??(fish[n]=n>=AtlasCount?ReefPortrait(n,false):new CroppedBitmap(Atlas,new Int32Rect(n%7*204,n/7*132,204,132)));
     public static BitmapSource Scenery(int i)=>i==19?Pond:scenes[i-19]??(scenes[i-19]=new CroppedBitmap(Waters,new Int32Rect(0,(i-20)*482+4,1086,474)));
     public static BitmapSource Ornament(int id) {
         int n=id-11,k=n%4;
@@ -50,8 +53,8 @@ class View : FrameworkElement {
         MouseMove+=(s,e)=>{ MouseAt=Local(e); if(IsMouseCaptured) Move?.Invoke(MouseAt); };
         MouseLeftButtonUp+=(s,e)=>{if(IsMouseCaptured){ReleaseMouseCapture();Up?.Invoke(Local(e));}};
     }
-    Point Local(MouseEventArgs e) {
-        var p=e.GetPosition(this);
+    Point Local(MouseEventArgs e)=>LocalPoint(e.GetPosition(this));
+    internal Point LocalPoint(Point p) {
         return new Point(p.X*W/ActualWidth,p.Y*H/ActualHeight);
     }
     public void Show(double x,double y) {
@@ -72,9 +75,10 @@ class View : FrameworkElement {
         int style=GetWindowLong(handle,-20);
         SetWindowLong(handle,-20,enabled?style|0x20:style&~0x20);
     }
-    protected override void OnRender(DrawingContext dc) {
+    protected override void OnRender(DrawingContext dc)=>DrawAt(dc,ActualWidth,ActualHeight);
+    internal void DrawAt(DrawingContext dc,double width,double height) {
         hits.Clear(); D=dc;
-        dc.PushTransform(new ScaleTransform(ActualWidth/W,ActualHeight/H));
+        dc.PushTransform(new ScaleTransform(width/W,height/H));
         dc.PushClip(new RectangleGeometry(new Rect(0,0,W,H),17,17));
         Paint?.Invoke();
         dc.Pop();dc.Pop();D=null;
@@ -86,9 +90,28 @@ class View : FrameworkElement {
         return b;
     }
     public static Brush Gradient(int a,int b)=>new LinearGradientBrush(((SolidColorBrush)B(a)).Color,((SolidColorBrush)B(b)).Color,90);
+    internal int Palette;
+    int Tone(int c) {
+        if(Palette==0) return c;
+        bool pink=Palette==1;
+        switch(c) {
+            case 0x301f35: return pink?0x421f3c:0x101e3e;
+            case 0x824347: case 0x9b5951: case 0xb86b49: case 0xc88158: case 0xaa604c: return pink?0xd87b95:0x5186a9;
+            case 0x51374c: return pink?0x663552:0x2b3962;
+            case 0x633641: return pink?0x753856:0x214165;
+            case 0xffdfa4: return pink?0xffdfda:0xc6edeb;
+            case 0x492c39: return pink?0x592338:0x172e4c;
+            case 0x21564f: return pink?0x873152:0x21564f;
+            case 0x79413b: return pink?0x79413b:0x2c5063;
+            case 0x25454a: return pink?0x57334e:0x1a3854;
+            case 0xffefc1: case 0xdb8a57: case 0xeaa46b: case Gold: return pink?0xffb1bd:0x88eddc;
+            case Mint: return pink?0xffd28a:0xcbbaff;
+            default: return c;
+        }
+    }
     public void Box(double x,double y,double w,double h,int c,double r=8,double alpha=1) {
         if(alpha<1) D.PushOpacity(alpha);
-        D.DrawRoundedRectangle(B(c),null,new Rect(x,y,w,h),r,r);
+        D.DrawRoundedRectangle(B(Tone(c)),null,new Rect(x,y,w,h),r,r);
         if(alpha<1) D.Pop();
     }
     public void Dot(double x,double y,double r,int c,double stroke=0) {
@@ -97,14 +120,21 @@ class View : FrameworkElement {
     public void Line(double x,double y,double a,double b,int c,double w=1)=>D.DrawLine(new Pen(B(c),w),new Point(x,y),new Point(a,b));
     static Typeface font=new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
     public void Text(string t,double x,double y,double size=15,int c=White,int align=0,double max=0) {
-        var f=new FormattedText(t,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,font,size,B(c),VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var f=new FormattedText(t,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,font,size,B(Tone(c)),VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if(max>0) f.MaxTextWidth=max;
         if(align==1) x-=f.Width/2; else if(align==2) x-=f.Width;
         D.DrawText(f,new Point(x,y));
     }
+    public void Cell(string text,double left,double y,double width,double size,int color,int align=0) {
+        var f=new FormattedText(text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,font,size,B(Tone(color)),VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if(f.Width>width) f.SetFontSize(Max(11,size*width/f.Width));
+        f.MaxLineCount=1;f.MaxTextWidth=width;f.Trimming=TextTrimming.CharacterEllipsis;
+        f.TextAlignment=align==2?TextAlignment.Right:align==1?TextAlignment.Center:TextAlignment.Left;
+        D.DrawText(f,new Point(left,y));
+    }
     public void Hit(double x,double y,double w,double h,Action a)=>hits.Add((new Rect(x,y,w,h),a));
     public void Button(string t,double x,double y,double w,double h,Action a,int c=Blue,double size=14) {
-        Box(x,y,w,h,c);Text(t,x+w/2,y+h/2-size*.69,size,c==Mint||c==Gold?Ink:White,1); Hit(x,y,w,h,a);
+        Box(x,y,w,h,c);Cell(t,x+3,y+h/2-size*.69,w-6,size,c==Mint||c==Gold?Ink:White,1); Hit(x,y,w,h,a);
     }
     public void Fish(int id,double x,double y,double w,bool right=false,bool hidden=false) {
         D.PushTransform(new TranslateTransform(x,y));

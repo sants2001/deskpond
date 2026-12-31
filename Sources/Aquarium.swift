@@ -23,6 +23,7 @@ enum Motion {
 
 struct Swimmer {
     let species: Species
+    let dressed: Bool
     let motion: Motion
     let cycle: SwimCycle?
     let scale: Double
@@ -34,7 +35,7 @@ struct Swimmer {
     var beat = Double.random(in: 0...(2 * .pi))
     var walking: Bool {
         switch species.name {
-        case "Blue Crab", "King Crab", "Hermit Crab", "Lobster", "Cleaner Shrimp", "Mantis Shrimp", "Axolotl": return true
+        case "Blue Crab", "King Crab", "Hermit Crab", "Horseshoe Crab", "Lobster", "Cleaner Shrimp", "Mantis Shrimp", "Axolotl": return true
         default: return false
         }
     }
@@ -105,10 +106,11 @@ struct Swimmer {
         depth = min(1, max(0, depth + dt * (submerged ? 0.85 : -0.7)))
     }
 
-    init(_ species: Species, slot: Int) {
+    init(_ species: Species, slot: Int, dressed: Bool = false) {
+        self.dressed = dressed
         self.species = species
         motion = Motion(species)
-        cycle = motion == .rest || ["Sea Bunny", "Blue Sea Slug", "Horseshoe Crab"].contains(species.name) ? nil : SwimCycle(species)
+        cycle = motion == .rest || ["Sea Bunny", "Blue Sea Slug"].contains(species.name) ? nil : SwimCycle(species, dressed: dressed)
         scale = min(2.65, 1.28 + log10(Double(species.length.upperBound)) * 0.48)
         let x = 68 + Double((slot * 3) % 7) * 70
         let y = motion == .rest || motion == .crawl ? 218.0 : 60 + Double(slot % 3) * 62
@@ -143,7 +145,7 @@ struct Swimmer {
         }
     }
 
-    mutating func step(_ dt: Double, food: CGPoint?, neighbors: [Swimmer], pointer: CGPoint?, decor: [CGRect]) {
+    mutating func step(_ dt: Double, food: CGPoint?, neighbors: [Swimmer], pointer: CGPoint?, decor: [CGRect], bosses: [CGPoint] = []) {
         let distance = pointer.map { hypot(center.x - $0.x, center.y - $0.y) } ?? 160
         let opacity = min(0.93, max(0.06, (distance - 24) / 80))
         visibility += (opacity - visibility) * (1 - exp(-dt * 17))
@@ -195,6 +197,16 @@ struct Swimmer {
                 }
             }
         }
+        if !behind && motion != .crawl && (visit == nil || length > 92) {
+            for boss in bosses {
+                let dy = center.y - boss.y
+                let ahead = abs(center.x + velocity.dx*0.65 - boss.x)
+                let gap = hypot(max(0, ahead - 72)*0.55, dy)
+                if gap < 55 {
+                    vy += (dy < 0 ? -1.0 : 1.0) * (55-gap)*1.85
+                }
+            }
+        }
         if motion != .crawl {
             if visit == nil { vy += max(0, 55 - center.y) * 0.8 - max(0, center.y - 199) * 0.8 }
             vy = min(23, max(-23, vy))
@@ -229,21 +241,22 @@ struct Swimmer {
         let context = NSGraphicsContext.current!.cgContext
         context.saveGState()
         defer { context.restoreGState() }
-        context.translateBy(x: center.x, y: center.y)
+        let crisp = cycle?.pixelAligned == true
+        context.translateBy(x: crisp ? center.x.rounded() : center.x, y: crisp ? center.y.rounded() : center.y)
         let pitch = atan2(velocity.dy, max(25, abs(velocity.dx)))
         let bank = motion == .pulse || motion == .hover ? 0.045 * sin(beat) : max(-0.28, min(0.28, -pitch * 0.7))
         context.scaleBy(x: facing < 0 ? -visualScale : visualScale, y: visualScale)
-        context.rotate(by: motion == .crawl ? 0 : bank)
-        context.scaleBy(x: 0.58 + 0.42 * abs(facing), y: 1)
-        if walking { context.translateBy(x: 0, y: -0.31 * abs(sin(beat))) }
-        if octopus { context.translateBy(x: 0, y: -0.65 * max(0, sin(beat))) }
+        context.rotate(by: motion == .crawl || crisp ? 0 : bank)
+        if !crisp { context.scaleBy(x: 0.58 + 0.42 * abs(facing), y: 1) }
+        if walking && !crisp { context.translateBy(x: 0, y: -0.31 * abs(sin(beat))) }
+
         context.setAlpha(visibility * (1 - 0.24 * depth))
         if highlight { context.setShadow(offset: .zero, blur: 10, color: color(mint).cgColor) }
         if let cycle {
             cycle.draw(beat)
         } else {
             context.translateBy(x: -17, y: -11)
-            drawFish(species)
+            drawFish(species, dressed: dressed)
         }
         return body
     }
@@ -257,9 +270,232 @@ enum TankTheme: Int, CaseIterable {
     var base: Int { [0x063661, 0xbf4168, 0x42308b, 0x17697e][rawValue] }
 }
 
+struct BossPose {
+    private static let atlas: [NSImage] = {
+        let source = NSImage(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("BossSwim.png"))!
+        let sheet = source.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        return (0..<192).map { index in
+            let cell = CGRect(x: index % 8 * 256, y: index / 8 * 160, width: 256, height: 160)
+            return NSImage(cgImage: sheet.cropping(to: cell)!, size: cell.size)
+        }
+    }()
+
+    private let index: Int
+
+    init(_ tide: Tide, beat: Double) {
+        index = tide.rawValue * 48 + Int((beat - floor(beat)) * 48)
+    }
+
+    init(patrolTime t: Double) {
+        // The two-second bite spans the acceleration, with five tail beats per patrol.
+        if (2..<4).contains(t) {
+            index = 144 + Int((t - 2)*24)
+        } else {
+            let beat = 0.42*t + (t >= 4 ? 0.8 : 0)
+            index = 48 + Int((beat - floor(beat))*48)
+        }
+    }
+
+    var seat: CGPoint {
+        let angle = Double(index % 48) * .pi / 24
+        return CGPoint(x: 20, y: 6 + 1.7*sin(angle))
+    }
+
+    func draw(at point: CGPoint, width: Double, facing: Double = -1, bank: Double = 0, opacity: Double = 1) {
+        let g = NSGraphicsContext.current!.cgContext
+        g.saveGState()
+        g.translateBy(x: point.x, y: point.y)
+        g.rotate(by: bank)
+        g.scaleBy(x: -facing, y: 1 - 0.44*(1-abs(facing)))
+        let rect = CGRect(x: -width/2, y: -width*0.3125, width: width, height: width*0.625)
+        Self.atlas[index].draw(in: rect, from: .zero, operation: .sourceOver, fraction: opacity,
+                               respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+        g.restoreGState()
+    }
+}
+
+private struct BossSchool {
+    let t: Double
+    let wreck: DecorPlacement?
+    private func smooth(_ x: Double) -> Double {
+        let a = max(0, min(1, x))
+        return a*a*(3-2*a)
+    }
+
+    private func heading(_ angle: Double, rate: Double) -> Double {
+        let turn = smooth(abs(sin(angle)) / (0.35*rate))
+        return (sin(angle) > 0 ? -1.0 : 1.0) * (0.71 + 0.29*turn)
+    }
+
+    private var den: (center: CGPoint, width: Double, tucked: Double, sway: Double) {
+        let loop = t.truncatingRemainder(dividingBy: 24)
+        let reach = smooth((loop-0.4)/3.5) - smooth((loop-16)/4)
+        let rock = wreck ?? DecorPlacement(104, 252, 98)
+        let shelter = min(1, rock.size / 105)
+        let tucked = wreck == nil ? 0 : (1-reach)*shelter
+        let w = 110 - 52*tucked
+        let sway = rock.x < 280 ? 1.0 : -1.0
+        let recoil = smooth((loop-12)/0.32) - smooth((loop-12.32)/1.05)
+        let x = rock.x + sway * (56 + 4*sin(t*0.39) - 3*recoil) * (1-tucked)
+        let y = rock.bottom - rock.size * 0.34 - 59*(1-tucked) - 6*cos(t*1.7) - 8*recoil
+        let p = CGPoint(x: min(560-w/2,max(w/2,x)), y: min(215,max(54,y)))
+        return (p, w, tucked, sway)
+    }
+
+    func kraken() {
+        let (p, w, tucked, sway) = den
+        let age = t.truncatingRemainder(dividingBy: 24) - 12
+        if age > 0 && age < 3 {
+            let tint = color(0x26113e)
+            let plume = NSGradient(colors: [tint.withAlphaComponent(0.8), tint.withAlphaComponent(0.44),
+                                             tint.withAlphaComponent(0)])!
+            let g = NSGraphicsContext.current!.cgContext
+            g.saveGState()
+            for i in 0..<18 {
+                let k = Double(i)*2.4
+                let dt = age - Double(i)*0.033
+                guard dt > 0 else { continue }
+                let spread = sqrt(dt)
+                let center = CGPoint(x:p.x+sway*(8+61*spread)+12*sin(k)*spread,
+                                     y:p.y+10-11*dt+12*cos(k)*spread)
+                let r = (8+Double(i%4)*4)*spread
+                g.setAlpha(1-smooth((dt-0.4)/2))
+                plume.draw(fromCenter:center, radius:0, toCenter:center, radius:r, options:[])
+            }
+            g.restoreGState()
+        }
+        BossPose(.morning, beat: t/4.8).draw(at:p,width:w*1.30, bank: 0.048*sin(t*1.2), opacity:0.95-0.38*tucked)
+    }
+
+    private var patrol: (center: CGPoint, angle: Double, surge: Double) {
+        let surge = t.truncatingRemainder(dividingBy: 10)
+        let dash = smooth((surge-2.2)/1.55)
+        let angle = t * .pi / 10 + 0.62*(dash-surge/10) + 0.39
+        let left = (wreck?.x ?? 100) < 280
+        let x = (left ? 374.0 : 186.0) + 107*cos(angle)
+        let y = 178 + 13*sin(angle*2+0.4) + 4*sin(t*1.8)
+        return (CGPoint(x:x,y:y), angle, surge)
+    }
+
+    func shark() {
+        let (p, angle, surge) = patrol
+        let face = heading(angle, rate: .pi/10 - 0.062)
+        if (2.22...4.2).contains(surge) {
+            for i in 0..<16 {
+                let age = (surge-2.22-Double(i)*0.075)
+                if age < 0 || age > 0.78 {continue}
+                let px = p.x - (53+age*71)*face
+                let py = p.y + 8*sin(Double(i)*3.6) - age*12
+                bubble(px,py,1.8+Double(i%3)*0.46,1-age/0.78)
+            }
+        }
+        if abs(sin(angle)) < 0.16 {
+            let u=abs(sin(angle))/0.16
+            for j in 0..<3 {
+                bubble(p.x+(cos(angle)>0 ? 1 : -1)*(57+Double(j*5)),p.y-4,3+u*Double(14+j*5),0.5*(1-u))
+            }
+        }
+        let bank = -0.17*cos(2*angle+0.4)*sin(angle)
+        BossPose(patrolTime: surge).draw(at: p, width: 147, facing: face, bank: bank, opacity: 0.95)
+    }
+
+    private func bubble(_ x: Double,_ y: Double,_ r: Double,_ alpha: Double) {
+        color(0xc4ffff).withAlphaComponent(0.78*alpha).setStroke()
+        let outline = NSBezierPath(ovalIn: CGRect(x:x-r,y:y-r,width:2*r,height:2*r))
+        outline.lineWidth = 0.8
+        outline.stroke()
+        color(0xffffff).withAlphaComponent(alpha).setFill()
+        CGRect(x:x-r*0.54,y:y-r*0.62,width:1.3,height:1.3).fill()
+    }
+
+    private var glide: (center: CGPoint, angle: Double) {
+        let angle = t * .pi/15 + 0.23
+        return (CGPoint(x:280+167*cos(angle),y:80+6*sin(t*0.54)+3*cos(t*1.22)), angle)
+    }
+
+    func centers(for residents: Set<Tide>) -> [CGPoint] {
+        residents.map {
+            switch $0 {
+            case .morning: return den.center
+            case .afternoon: return patrol.center
+            case .night: return glide.center
+            }
+        }
+    }
+
+    func leviathan(cat: Bool) {
+        let lap = t.truncatingRemainder(dividingBy:30)
+        let (p, angle) = glide
+        let face = heading(angle, rate: .pi/15)
+        let pose = BossPose(.night,beat:t/3.25)
+        let bank = -(0.085*cos(t*0.54)-0.07*sin(t*1.22))*sin(angle)
+        let dx = -pose.seat.x*face
+        let back = CGPoint(x:p.x+dx*cos(bank)-pose.seat.y*sin(bank),
+                           y:p.y+dx*sin(bank)+pose.seat.y*cos(bank))
+        pose.draw(at: p, width: 157, facing: face, bank: bank, opacity: 0.95)
+        let lightUp = smooth((lap-6)/0.6)-smooth((lap-7.25)/1.2)
+        if lightUp > 0 {
+            let x = p.x + face*34, y = p.y - 31
+            let glow = color(0x89fafa).withAlphaComponent(lightUp*0.76)
+            NSGradient(colors:[glow,glow.withAlphaComponent(0)])!.draw(in: CGRect(x:x-20,y:y-20,width:40,height:40),relativeCenterPosition:.zero)
+            pixels(Int(x),Int(y),1) {
+                sparkle(1,-1,Int(4*lightUp)+1,0xf8ffff)
+                sparkle(10,4,Int(2*lightUp)+1,mint)
+            }
+        }
+        if (15.0...19.0).contains(lap) {
+            let g=NSGraphicsContext.current!.cgContext
+            g.saveGState()
+            g.setAlpha(min(1,(lap-15)*2,(19-lap)*2))
+            let x=Int(p.x)
+            for i in -2...2 {
+                oval(x+12*i,23+abs(i)*3,14,8,0x343d67)
+                oval(x+12*i,21+abs(i)*3,12,6,0x656999)
+            }
+            for j in 0..<12 {tile(x-27+5*j,32+(Int(t*27)+j*13)%16,1,3,0x93dbfa)}
+            if (lap*1.3).truncatingRemainder(dividingBy:1)<0.23 {
+                line(x+6,24,x-2,38,0xbeffff);line(x-2,38,x+4,38,0xbeffff);line(x+4,38,x-4,50,light)
+            }
+            g.restoreGState()
+        }
+        guard cat else {return}
+        let aboard = lap >= 3.7 && lap < 10.8
+        let blend = smooth((lap-1)/2.7)-smooth((lap-10.8)/2.1)
+        let catX = 280+184*cos(angle+0.07)
+        let catY = 27+3*sin(t*0.54+1.8)+2*sin(t*5)
+        let x = catX+(back.x-catX)*blend
+        let y = catY+(back.y-15-catY)*blend-8*sin(blend * .pi)
+        let direction = aboard ? face : heading(angle+0.07, rate: .pi/15)
+        if aboard {
+            let g = NSGraphicsContext.current!.cgContext
+            g.saveGState()
+            g.setShouldAntialias(false)
+            g.translateBy(x:x,y:y+15)
+            g.scaleBy(x:direction*1.65,y:1.65)
+            g.translateBy(x:-9,y:-14)
+            fishingCat(Int(t*7),reaction:(4.0...5.4).contains(lap) ? 1 : 0)
+            g.restoreGState()
+            if (4.0...5.4).contains(lap) {
+                let rise = (lap-4)/1.4
+                pixels(Int(back.x+18),Int(back.y-29-12*rise),1){
+                    sprite([".##.##.","#hh#hh#","#hwhhh#",".#hhh#.","..#h#..","...#..."],["#":ink,"h":0xff6875,"w":light])
+                }
+            }
+        } else {
+            swimmingCat(t,at:CGPoint(x:x,y:y),direction:direction)
+        }
+        for i in 0..<3 {
+            let age = (t + Double(i)*0.32).truncatingRemainder(dividingBy:2.7)
+            if age < 1.35 {
+                bubble(x+direction*((aboard ? 10 : 18)+age*11),y-1-17*age-9*age*age,1.6+age,sin(age*2.32))
+            }
+        }
+    }
+}
+
 final class Aquarium: NSView {
     static let size = NSSize(width: 560, height: 258)
-    static let capacity = 6
+    static let capacity = TankPostcard.capacity
     static let minWidth = 280.0
     static let maxWidth = 1120.0
     private let grip = NSRect(x: 10, y: 10, width: 38, height: 36)
@@ -387,6 +623,35 @@ final class Aquarium: NSView {
     private let next = NSRect(x: 143, y: 12, width: 30, height: 30)
     private var time = 0.0
     private var creatures: [Species] = []
+    private var catVisible = false
+    private(set) var residents = Set<Tide>()
+    private var exhibit = 0
+    private var stormLight = false
+    func visit(_ card: TankPostcard) {
+        precondition(card.valid)
+        var replica=Save()
+        replica.backdrop=card.scene
+        replica.decorations=Array(card.decor.keys)
+        replica.layouts=[card.scene:card.decor]
+        replica.lineup=card.fish
+        replica.anglerCat=card.cat
+        for id in card.fish {
+            let species=Species.byID[id]
+            replica.book[species.name]=Record(wearing:card.dressed.contains(id),number:1)
+        }
+        glassVisible=true
+        stock(replica)
+        residents=Set(card.residents.compactMap(Tide.init(rawValue:)))
+        exhibit=card.exhibit
+        stormLight=card.stormLight
+    }
+    private var bossSchool: BossSchool {
+        let wreck = glassVisible && ornaments.contains(.wreck) ? placement(.wreck) : nil
+        return BossSchool(t:time, wreck:wreck)
+    }
+    private var hasCompanions: Bool {
+        return catVisible || !residents.isEmpty
+    }
     private var records: [String: Record] = [:]
     private var hits: [(NSRect, Species)] = []
     private var selected: Species?
@@ -395,7 +660,7 @@ final class Aquarium: NSView {
     private var feedTime = 0.0
     private var dragStart: NSPoint?
     private var dragOrigin: NSPoint?
-    private var page = 0
+    private(set) var page = 0
     private var pages: Int { max(1, (creatures.count + Self.capacity - 1) / Self.capacity) }
     private(set) var swimmers: [Swimmer] = []
     private var visitDelay = Double.random(in: 1...3)
@@ -496,6 +761,8 @@ final class Aquarium: NSView {
     }
 
     func style(_ save: Save) {
+        exhibit = save.pierStyle?.exhibit ?? 0
+        stormLight = save.pierStyle?.bossGear.contains(2) == true
         if scene != save.scene || ornaments != save.ornaments || layout != save.layout(for: save.scene) { stopVisits() }
         theme = TankTheme(rawValue: save.theme ?? 0) ?? .reef
         scene = save.scene
@@ -505,7 +772,10 @@ final class Aquarium: NSView {
         needsDisplay = true
     }
 
-    func stock(_ save: Save, showing newest: Species? = nil) {
+    func stock(_ save: Save, showing newest: Species? = nil, store: UserDefaults = .standard) {
+        let bosses = BossStock(store: store)
+        residents = Set(Tide.allCases.filter { bosses.visible($0, save) })
+        catVisible = save.anglerCat == true
         records = save.book
         let caught = save.collected
         style(save)
@@ -525,7 +795,9 @@ final class Aquarium: NSView {
     private func populate() {
         let school = creatures.dropFirst(page * Self.capacity).prefix(Self.capacity)
         swimmers = school.enumerated().map { slot, species in
-            swimmers.first(where: { $0.species.sprite == species.sprite }) ?? Swimmer(species, slot: slot)
+            let dressed = records[species.name]?.wearing == true
+            return swimmers.first(where: { $0.species.sprite == species.sprite && $0.dressed == dressed })
+                ?? Swimmer(species, slot: slot, dressed: dressed)
         }
         selected = nil
         hits = []
@@ -547,8 +819,9 @@ final class Aquarium: NSView {
         }
         let frames = active ? ornaments.map { placement($0).frame } : []
         let previous = swimmers
+        let bosses = residents.isEmpty ? [] : BossSchool(t: time + 0.55, wreck: bossSchool.wreck).centers(for: residents)
         for index in swimmers.indices {
-            swimmers[index].step(dt, food: bait, neighbors: previous, pointer: pointer, decor: frames)
+            swimmers[index].step(dt, food: bait, neighbors: previous, pointer: pointer, decor: frames, bosses: bosses)
         }
         if time - feedTime > 4.5 { food = nil }
         if time - selectionTime > 7 { selected = nil }
@@ -658,20 +931,6 @@ final class Aquarium: NSView {
         return scenes
     }()
 
-    private static let scenery = scenes.mapValues { source in
-        NSImage(size: size, flipped: true) { frame in
-            source.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            let context = NSGraphicsContext.current!.cgContext
-            context.saveGState()
-            context.setBlendMode(.destinationIn)
-            let edge = NSGradient(colors: [.clear, .clear, NSColor.white.withAlphaComponent(0.95)])!
-            edge.draw(fromCenter: CGPoint(x: 280, y: 67), radius: 0, toCenter: CGPoint(x: 280, y: 67),
-                      radius: 311, options: .drawsAfterEndingLocation)
-            context.restoreGState()
-            return true
-        }
-    }
-
     private static let tinted = Dictionary(uniqueKeysWithValues: ShopTab.scenes.items.map { scene in
         let shade: Int
         switch scene {
@@ -730,8 +989,27 @@ final class Aquarium: NSView {
                 let area = frame.insetBy(dx: -w * 0.22, dy: -w * 0.22)
                 falloff(area, tint: glow)
             }
-            textures[item]!.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1,
-                                 respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            func paint() {
+                textures[item]!.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1,
+                                     respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            }
+            if item == .fan && time > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                let context = NSGraphicsContext.current!.cgContext
+                let joint = (frame.maxY - w * 0.23).rounded()
+                context.saveGState()
+                context.clip(to: CGRect(x:frame.minX,y:joint,width:w,height:frame.maxY-joint))
+                paint()
+                context.restoreGState()
+                context.saveGState()
+                context.clip(to: CGRect(x:frame.minX-w*0.1,y:frame.minY-w*0.1,width:w*1.2,height:joint-frame.minY+w*0.1))
+                context.translateBy(x: frame.midX, y: joint)
+                context.rotate(by: 0.067 * current(frame.midX,time))
+                context.translateBy(x: -frame.midX, y: -joint)
+                paint()
+                context.restoreGState()
+            } else {
+                paint()
+            }
         }
     }
 
@@ -744,43 +1022,242 @@ final class Aquarium: NSView {
         }
     }
 
+    private static func current(_ x: Double, _ t: Double) -> Double {
+        0.72 * sin(t * 0.92 - x * 0.012) + 0.28 * sin(t * 1.53 - x * 0.021 + 0.4)
+    }
+
+    private func waterLight(_ t: Double) {
+        let reef = scene == .reef
+        let center = reef ? 64.0 : 287.0
+        let span = reef ? 265.0 : scene == .kelp ? 174.0 : 131.0
+        let tint = color(scene == .cavern ? 0xe3bcff : scene == .kelp ? 0xfff8aa : 0x9dfaff)
+        let c = NSGraphicsContext.current!.cgContext
+        c.saveGState()
+        defer { c.restoreGState() }
+        let gradient = NSGradient(starting: tint, ending: tint.withAlphaComponent(0))!
+        for i in 0..<7 {
+            let n = Double(i) - 3
+            let x = center + n * (reef ? 14 : 20) + 9 * Self.current(center + n * 34, t)
+            let end = x + (reef ? 97 : -24) + 19 * n + 25 * Self.current(x, t - 0.7)
+            let depth = 172 + 36 * sin(n * 4 + t * 0.55)
+            let w = 2.3 + 2 * (1 + cos(t * 1.4 + n * 3))
+            let light = 0.085 + 0.059 * sin(t * 1.21 - n * 1.8)
+            for spread in [3.7, 2.6, 1.8, 1.1, 0.55] {
+                let dx = w * spread
+                let ray = NSBezierPath()
+                ray.move(to: CGPoint(x:x-dx,y:0))
+                ray.line(to: CGPoint(x:x+dx,y:0))
+                ray.line(to: CGPoint(x:end+dx*2.7,y:depth))
+                ray.line(to: CGPoint(x:end-dx*2.7,y:depth))
+                ray.close()
+                c.setAlpha(light * 0.31)
+                gradient.draw(in:ray,angle:90)
+            }
+        }
+        c.setAlpha(1)
+        c.setShouldAntialias(false)
+        for i in 0..<56 {
+            let n = Double(i)
+            let floor = i >= 39
+            let row = Double(i % 5)
+            let phase = n * 2.41 + t * (0.88 + 0.12 * row)
+            let pulse = (1 + sin(phase)) * 0.5
+            let origin = (n * 0.618034).truncatingRemainder(dividingBy:1) * 2 - 1
+            let x = (floor || reef ? 280 : center) + origin * (floor ? 108 : span)
+            let shift = Self.current(x,t - row * 0.28)
+            let y = floor ? 207 + row * 10 : 3 + row * 4.5
+            let strength = pulse * (floor ? 0.16 : 0.46 - row * 0.064)
+            let width = (5 + pulse * 16) * (floor ? 1.45 : 1)
+            let a = (x + shift * 13 - width / 2).rounded()
+            let b = (y + 2 * sin(phase + x * 0.08) + shift * 1.6).rounded()
+            c.setFillColor(tint.withAlphaComponent(strength).cgColor)
+            c.fill(CGRect(x:a,y:b,width:width.rounded(),height:1))
+            c.fill(CGRect(x:a+width.rounded(),y:b+(i%2 == 0 ? 1 : -1),width:(width*0.46).rounded(),height:1))
+            if pulse > 0.76 {
+                c.setFillColor(NSColor.white.withAlphaComponent(strength*(pulse-0.76)*4).cgColor)
+                c.fill(CGRect(x:a+2,y:b-1,width:3,height:2))
+            }
+        }
+        for i in 0..<24 {
+            let n = Double(i)
+            let x = 36 + Double(i * 139 % 490)
+            let f = (t * (0.019 + 0.005 * Double(i%3)) + n * 0.618).truncatingRemainder(dividingBy:1)
+            let alpha = sin(f * .pi) * (0.27 + 0.19 * sin(n+t*1.32))
+            let d = i%4 == 0 ? 1.5 : 1.0
+            c.setFillColor(tint.withAlphaComponent(alpha).cgColor)
+            c.fill(CGRect(x:x+13*Self.current(x,t-f),y:240-f*233,width:d,height:d))
+        }
+    }
+
+    private func waterGarden(_ t: Double) {
+        let roots: [(Double,Double,Double)]
+        var fronds: [(Double,Double,Double)] = []
+        let palette: [Int]
+        switch scene {
+        case .kelp:
+            roots = [(27,252,65),(128,211,90),(392,218,49),(540,253,98)]
+            fronds = [(119,93,68),(111,135,53),(480,86,-63),(483,127,-49)]
+            palette = [0x094c42,0x397828,0x82ac26,0xe2e353]
+        case .cavern:
+            roots = [(19,258,36),(49,1,-51),(497,1,-59),(535,253,32)]
+            palette = [0x193368,0x255d92,0x3299b9,0x71eefb]
+        case .temple:
+            roots = [(19,255,44),(102,222,26),(471,73,-38),(546,254,62)]
+            palette = [0x073353,0x195e65,0x589047,0xb5c960]
+            for (x,y) in [(63.0,108.0),(115,142),(476,128),(528,105)] {
+                let intensity = 0.23 + 0.12 * Self.current(x,t) + 0.04 * sin(t*4+x)
+                Self.falloff(CGRect(x:x-25,y:y-24,width:50,height:48), tint:color(0xffb13a).withAlphaComponent(intensity))
+            }
+        default:
+            roots = [(12,181,87),(94,232,54),(419,238,44),(546,149,90)]
+            palette = [0x075473,0x128074,0x55ad64,0xb8dc57]
+        }
+        let c = NSGraphicsContext.current!.cgContext
+        c.saveGState()
+        defer { c.restoreGState() }
+        c.setShouldAntialias(false)
+        for (index,plant) in (roots+fronds).enumerated() {
+            let (x,y,h) = plant
+            let broad = index >= roots.count
+            let hanging = !broad && h < 0
+            c.setAlpha(0.88)
+            for j in 0..<(broad ? 1 : hanging ? 2 : 5) {
+                let side = j%2 == 0 ? 1.0 : -1.0
+                let len = h * [1,0.75,0.59,0.43,0.32][j]
+                let spread = hanging ? side*0.09 : side*[0.12,0.35,0.56,0.64,0.86][j]
+                let phase = Double(j)*2.1+x
+                var left = [CGPoint](), ridge = [CGPoint](), right = [CGPoint]()
+                for k in 0...20 {
+                    let u = Double(k)/20
+                    let wave = Self.current(x,t-1.1*u-Double(j)*0.18)
+                    let bend = spread*u + 0.22*wave*u*u + 0.061*sin(8*u+phase+t)*u
+                    let mid = x + side*Double(j) + abs(len)*bend
+                    let py = y - len*u + sin(u*1.57)*wave*spread*5
+                    let fold = sin(11*u+phase+t)
+                    let ruffle = 0.11 * cos(31*u+phase)
+                    let w = min(4.1,abs(len)*0.083) * pow(sin(.pi*u),0.58) * (0.82+0.19*fold+ruffle)
+                    if broad {
+                        let px = (x + len*u + wave*3*u).rounded()
+                        let arc = y - 24*sin(.pi*u*0.88) + u*(11*wave + 2.2*fold + 1.4*cos(24*u+phase))
+                        left.append(CGPoint(x:px,y:(arc+w*1.7).rounded()))
+                        ridge.append(CGPoint(x:px,y:(arc+w*fold).rounded()))
+                        right.append(CGPoint(x:px,y:(arc-w*1.7).rounded()))
+                        continue
+                    }
+                    let radius = hanging ? 0.7 : w
+                    left.append(CGPoint(x:(mid-radius).rounded(),y:py.rounded()))
+                    ridge.append(CGPoint(x:(mid+radius*0.61*fold).rounded(),y:py.rounded()))
+                    right.append(CGPoint(x:(mid+radius).rounded(),y:py.rounded()))
+                }
+                func ribbon(_ a:[CGPoint],_ b:[CGPoint],_ shade:Int,_ start:Int = 0) {
+                    c.beginPath()
+                    c.addLines(between: Array(a[start...]) + b[start...].reversed())
+                    c.setFillColor(color(palette[shade]).cgColor)
+                    c.fillPath()
+                }
+                ribbon(left,right,0)
+                ribbon(ridge,right,1)
+                ribbon(left,right,1,10)
+                ribbon(ridge,right,2,7)
+                ribbon(ridge,right,3,broad ? 19 : 16)
+                if broad {
+                    let rim = right.enumerated().map { k, p in
+                        CGPoint(x:p.x,y:p.y + (left[k].y-p.y)*(0.16+0.09*cos(Double(k)*2+phase)))
+                    }
+                    ribbon(rim,right,3,6)
+                    for k in 4...18 {
+                        let gleam = 0.5 + 0.5*sin(t*1.3+Double(k)*0.55+x)
+                        c.setFillColor(color(0xfffa8b).withAlphaComponent(gleam*0.85).cgColor)
+                        c.fill(CGRect(x:right[k].x,y:right[k].y,width:2,height:1))
+                        c.setFillColor(color(palette[2]).withAlphaComponent(0.7).cgColor)
+                        c.fill(CGRect(x:ridge[k].x,y:ridge[k].y,width:2,height:1))
+                    }
+                }
+                if hanging {
+                    for k in stride(from:3,through:19,by:3) {
+                        let p = ridge[k]
+                        let dx = k%2 == 0 ? 1.0 : -1.0
+                        c.setFillColor(color(palette[2]).cgColor)
+                        c.fill(CGRect(x:p.x+dx*1.7-1,y:p.y,width:2,height:3))
+                        c.setFillColor(color(palette[3]).cgColor)
+                        c.fill(CGRect(x:p.x+dx*2.5,y:p.y+2,width:1,height:2))
+                    }
+                } else {
+                    for k in [6,9,13,17] {
+                        let p = left[k]
+                        c.setFillColor(color(palette[k < 11 ? 1 : 2]).cgColor)
+                        c.fill(CGRect(x:p.x,y:p.y,width:1,height:2))
+                    }
+                }
+            }
+        }
+    }
+
     private func drawWater(_ mask: NSBezierPath) {
         let context = NSGraphicsContext.current!.cgContext
         context.saveGState()
         defer { context.restoreGState() }
-        let background = editing ? Self.scenes[scene]! : Self.scenery[scene]!
+        let background = Self.scenes[scene]!
         background.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: editing ? 1 : 0.82 * glassOpacity, respectFlipped: true, hints: nil)
         context.setAlpha(glassOpacity)
         NSGradient(colors: [
             color(theme.top).withAlphaComponent(0.22), color(theme.top).withAlphaComponent(0.04),
             color(theme.base).withAlphaComponent(0.055), color(theme.base).withAlphaComponent(0.32)
         ])!.draw(in: bounds, angle: 90)
+        let waterTime = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : time
+        if glassOpacity > 0.16 {
+            context.saveGState()
+            context.setAlpha((glassOpacity - 0.16) / 0.84)
+            if glassOpacity < 0.999 { context.beginTransparencyLayer(auxiliaryInfo: nil) }
+            waterLight(waterTime)
+            waterGarden(waterTime)
+            if glassOpacity < 0.999 { context.endTransparencyLayer() }
+            context.restoreGState()
+        }
         if !editing {
             context.setAlpha(1)
             drawSchool(behind: true)
+            if residents.contains(.morning) { bossSchool.kraken() }
             context.setAlpha(glassOpacity)
+        }
+        if !editing {
+            var display:[Int:DecorPlacement] = [:]
+            var items:[ShopItem] = []
+            if (1...3).contains(exhibit) {
+                let sets:[[ShopItem]] = [[.fan,.pearl],[.pagoda,.anchor],[.quartz,.pearl]]
+                items = sets[exhibit-1]
+                display[items[0].rawValue]=DecorPlacement(62,248,108)
+                display[items[1].rawValue]=DecorPlacement(118,247,54)
+            }
+            if stormLight {
+                items.append(.lantern)
+                display[ShopItem.lantern.rawValue]=DecorPlacement(480,248,72)
+                let focus=CGPoint(x:480,y:211)
+                let glow=color(0x48ebff).withAlphaComponent(0.43+0.18*cos(time*2.5))
+                NSGradient(colors:[glow,glow.withAlphaComponent(0)])!.draw(fromCenter:focus,radius:0,toCenter:focus,radius:64,options:[])
+            }
+            Self.drawOrnaments(items,scene:scene,layout:display,time:waterTime)
         }
         if !ornaments.isEmpty {
             context.beginTransparencyLayer(auxiliaryInfo: nil)
-            Self.drawOrnaments(ornaments, scene: scene, layout: layout, time: time, selected: editingItem)
+            var positions=layout
+            if !editing, residents.contains(.morning), let wreck=bossSchool.wreck,
+               let toy=ornaments.first(where: { $0 != .wreck && placement($0).size<80 && abs(placement($0).x-wreck.x)<160 }) {
+                let home=placement(toy)
+                let age=time.truncatingRemainder(dividingBy:24)
+                let pull=pow(max(0,sin((age-6)*Double.pi/6)),2)
+                if (6...12).contains(age) {
+                    positions[toy.rawValue]=DecorPlacement(home.x+(wreck.x-home.x)*pull*0.62,home.bottom-42*pull,home.size)
+                }
+            }
+            Self.drawOrnaments(ornaments, scene: scene, layout: positions, time: editing ? 0 : waterTime, selected: editingItem)
             context.endTransparencyLayer()
-        }
-        let sheen = NSGradient(colors: [color(theme.top).withAlphaComponent(0.16), .clear])!
-        for i in 0..<3 {
-            let x = [50.0, 94.0, 440.0][i] + 6 * sin(time * 0.29 + Double(i))
-            let width = [34.0, 11.0, 20.0][i]
-            let ray = NSBezierPath()
-            ray.move(to: CGPoint(x: x, y: 1))
-            ray.line(to: CGPoint(x: x + width, y: 1))
-            ray.line(to: CGPoint(x: x + width * 2 + 78, y: 164))
-            ray.line(to: CGPoint(x: x + 64, y: 164))
-            ray.close()
-            sheen.draw(in: ray, angle: 90)
         }
         for i in 0..<16 {
             let seed = Double(i)
-            let phase = (time * (0.047 + 0.009 * Double(i % 4)) + seed * 0.618).truncatingRemainder(dividingBy: 1)
-            let x = Double(i % 2 == 0 ? 36 : 469) + Double(i * 29 % 57) + sin(time * 0.88 + seed) * 6
+            let phase = (waterTime * (0.047 + 0.009 * Double(i % 4)) + seed * 0.618).truncatingRemainder(dividingBy: 1)
+            let base = Double(i % 2 == 0 ? 36 : 469) + Double(i * 29 % 57)
+            let x = base + Self.current(base,waterTime-phase) * 10 + sin(waterTime * 1.21 + seed) * 3
             let y = 244 - phase * 228
             let r = 1.4 + Double(i % 4) * 0.78
             let fade = sin(.pi * phase)
@@ -797,6 +1274,11 @@ final class Aquarium: NSView {
         let inner = pill(bounds.insetBy(dx: 3, dy: 3), radius: 18)
         color(0x1b829e).withAlphaComponent(0.24).setStroke()
         inner.stroke()
+        for edge in [3.0,557.0] {
+            let y = 117 + 68 * Self.current(edge,waterTime * 0.64)
+            let glint = NSRect(x:edge-0.8,y:y-32,width:1.6,height:64)
+            NSGradient(colors:[.clear, color(0xc9ffff).withAlphaComponent(0.56),.clear])!.draw(in:glint,angle:90)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -828,6 +1310,12 @@ final class Aquarium: NSView {
             context.beginTransparencyLayer(auxiliaryInfo: nil)
         }
         drawSchool(behind: false)
+        if !editing {
+            if !glassVisible && residents.contains(.morning) { bossSchool.kraken() }
+            if residents.contains(.afternoon) { bossSchool.shark() }
+            if residents.contains(.night) { bossSchool.leviathan(cat: catVisible) }
+            else if catVisible { catSwim(time) }
+        }
         if editing { context.endTransparencyLayer() }
         NSGraphicsContext.restoreGraphicsState()
         guard interactive else { return }
@@ -838,7 +1326,7 @@ final class Aquarium: NSView {
             caption(selected.name, 28, 189, 16, color(mint), weight: .bold)
             label("Best " + sizeLabel(record.best), 530, 191, 13, gold, .right)
             caption(selected.fact, 28, 215, 14)
-        } else if creatures.isEmpty {
+        } else if creatures.isEmpty && !hasCompanions {
             plate(NSRect(x: 109, y: 112, width: 342, height: 36), "Your first catch will swim here.")
         } else if time < hintUntil {
             plate(NSRect(x: 65, y: 211, width: 430, height: 33), "Drag to move. Pull the top left to resize.")

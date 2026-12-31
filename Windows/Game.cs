@@ -8,8 +8,11 @@ using static System.Math;
 
 class Fish {
     public string Name, Fact;
-    public int MinMM, MaxMM;
-    public Fish(string name,int low,int high,string fact) {
+    public int MinMM, MaxMM, Pool, Tier;
+    public static int[] InPool(int pool)=>Enumerable.Range(0,Catalog.Fish.Length)
+        .Where(i=>Catalog.Fish[i].Pool==pool).OrderBy(i=>Catalog.Fish[i].Tier).ToArray();
+    public Fish(string name,int low,int high,string fact,int pool,int tier) {
+        Pool=pool; Tier=tier;
         Name=name; MinMM=low*10; MaxMM=high*10; Fact=fact;
     }
 }
@@ -19,13 +22,17 @@ class Item {
     public Item(string name,int price,string detail) { Name=name; Price=price; Detail=detail; }
 }
 public class Catch {
+    public long WeightMG;
+    public int? Cove;
+    public bool Costume;
     public int Id, MM;
     public DateTime Date;
 }
 public class Placement {
     public double X,Y,W;
 }
-public class Save {
+public partial class Save {
+    public List<string> Rewards=new List<string>();
     public int Coins, Rod, Float=3, Scene=19, Pace=1, Rank=1, Progress, Modes;
     public bool Quiet, Paused, NoGlass, NoMusic, NoSound, AquariumMusic;
     public bool FirstRippleShown;
@@ -58,18 +65,25 @@ public class Save {
     public static Save Load() {
         if(!File.Exists(FileName)) {
             if(File.Exists(FileName+".bak") || File.Exists(FileName+".new") || File.Exists(FileName+".upgrade"))
-                throw new InvalidDataException("The main save is missing. Your backup files are untouched. See deskpond.vercel.app/support#updates.");
+                throw new InvalidDataException("The main save is missing. Your backup files are untouched. See deskpond.app/support#updates.");
             return new Save();
         }
         Save value;
         try {
             using(var stream=File.OpenRead(FileName)) value=(Save)codec.Deserialize(stream);
         } catch(InvalidOperationException e) {
-            throw new InvalidDataException("Couldn’t read your save. Your files are untouched. See deskpond.vercel.app/support#updates.", e);
+            throw new InvalidDataException("Couldn’t read your save. Your files are untouched. See deskpond.app/support#updates.", e);
         }
         if(value==null || value.Best?.Length!=40 || value.Layout?.Length!=32 ||
             value.Book==null || value.Owned==null || value.Lineup==null || value.Decor==null)
-            throw new InvalidDataException("Unsupported save. No data changed. See deskpond.vercel.app/support#updates.");
+            throw new InvalidDataException("Unsupported save. No data changed. See deskpond.app/support#updates.");
+        value.RestoreOutfits();
+        if(value.LakePurchases==null) value.LakePurchases=new List<int>();
+        if(value.BossTimes?.Length!=15) value.BossTimes=new long[15];
+        if(value.BossWins?.Length!=3) value.BossWins=new int[3];
+        if(value.BossBadges?.Length!=3) value.BossBadges=new string[3];
+        if(value.AnglerLook<0||value.AnglerLook>6||!value.HasLake(value.AnglerLook)) value.AnglerLook=0;
+        if(value.PierLook<0||value.PierLook>3||!value.HasLake(7+value.PierLook)) value.PierLook=0;
         if(value.Pace<0||value.Pace>=Rates.Length) value.Pace=1;
         if(value.SavedWith!=Version) File.Copy(FileName,FileName+".upgrade",true);
         return value;
@@ -95,8 +109,8 @@ public class Save {
         else Rod=i;
         return true;
     }
-    public Placement Place(int i) {
-        int key=(Scene-19)*8+i-11;
+    public Placement Place(int i,int scene=-1) {
+        int key=((scene<0?Scene:scene)-19)*8+i-11;
         if(Layout[key]==null) {
             int n=i-11;
             Layout[key]=new Placement{X=new[]{53,442,141,88,508,208,320,381}[n],Y=new[]{217,246,251,243,206,256,252,247}[n],W=new[]{96,68,54,57,88,94,65,92}[n]};
@@ -104,24 +118,30 @@ public class Save {
         return Layout[key];
     }
     int Cycle=>Min(4,(Rank-1)/5);
-    int Goal=>new[]{4,2+Cycle,2+Cycle,1+Cycle,3+Cycle}[(Rank-1)%5];
-    public string Mission=>new[]{"Win all four games","Land uncommon or better","Win without a miss","Score "+(350+20*Cycle)+"+","Catch upper-half sizes"}[(Rank-1)%5]+"   "+Progress+"/"+Goal;
+    public int Goal=>new[]{4,2+Cycle,2+Cycle,1+Cycle,3+Cycle}[(Rank-1)%5];
+    public string Mission=>((Rank-1)%5==0&&Progress>=2?"Win "+string.Join(" + ",Encounter.Games.Where((name,i)=>(Modes&(1<<i))==0)):new[]{"Win all four games","Land uncommon or better","Win without a miss","Score "+(350+20*Cycle)+"+","Catch upper-half sizes"}[(Rank-1)%5])+"   "+Progress+"/"+Goal;
     internal int Finish(Encounter r) {
         int slot=r.Mode*5+r.Tier+(r.Practice?20:0);
+        r.NewBest=r.Score>Best[slot];r.Best=Max(Best[slot],r.Score);
         Best[slot]=Max(Best[slot],r.Score);
         if(r.Practice||r.Score<r.Goal) return 0;
-        Book.Add(new Catch{Id=r.Id,MM=r.MM,Date=DateTime.Now});
-        if(Lineup.Count<6&&!Lineup.Contains(r.Id)) Lineup.Add(r.Id);
+        Land(r);
+        if(Daily!=null&&!Daily.Leaving) Daily.Waiting.Add(new DailyCatch{
+            id=Guid.NewGuid().ToString(),day=Book.Last().Date.ToUniversalTime().ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
+            sprite=r.Id,mm=r.MM,mg=Daily.Weights?(long?)r.WeightMG:null
+        });
         int pay=(int)Floor(new[]{12,25,55,130,320}[r.Tier]*(.7+.95*r.Size)+.5);
         if(Rod==9) pay+=(pay*15+50)/100;
+        r.BaseCoins=pay;
         pay+=(pay*(r.Score==500?100:r.Score/10)+50)/100;
+        r.Bonus=pay-r.BaseCoins;
         int Stage=(Rank-1)%5;
         if(Stage==0) {
             int flag=1<<r.Mode;
             if((Modes&flag)==0) Progress++;
             Modes|=flag;
         } else if(new[]{false,r.Tier>=1,r.Mode==1?r.Score>=465:r.Misses==0,r.Score>=350+20*Cycle,r.Size>=.5}[Stage]) Progress++;
-        if(Progress>=Goal) {pay+=35+5*Min(Rank,25); Rank++; Progress=Modes=0;}
+        if(Progress>=Goal) {r.RankPay=35+5*Min(Rank,25);pay+=r.RankPay; Rank++; Progress=Modes=0;}
         Coins+=pay;
         return pay;
     }
@@ -148,13 +168,25 @@ class Encounter {
     public string Message;
     double bubbleX=204;
     public Point Lure=new Point(92,106);
-    public int Goal=>new[]{250,325,365,400,435}[Tier];
+    public int Current,BaseCoins,Bonus,RankPay,Best;
+    public bool NewBest;
+    public bool NewOutfit,NewCat;
+    public long WeightMG;
+    double Speed=>1+.05*Current;
+    public int Goal {
+        get {
+            if(Mode==2&&Tier==4) return 400+15*Current;
+            return new[]{250,325,365,395,425}[Tier]+15*Current;
+        }
+    }
     public Encounter(Save s,int mode,int tier=-1) {
         Practice=tier>=0; Mode=mode; Rod=s.Rod;
-        Tier=Practice?tier:Rarity(Rng.Next(1000));
-        int start=Pool(DateTime.Now.Hour)*35+Tier*7;
-        var pool=Enumerable.Range(start,7).Where(id=>Rod!=10||!s.Book.Any(c=>c.Id==id)).ToList();
-        Id=pool.Count==0?start+Rng.Next(7):pool[Rng.Next(pool.Count)];
+        Current=s.ActiveCurrent;
+        Tier=Practice?tier:Save.RollTier(Current,Rng.Next(1000),s.ActiveBait(DateTime.UtcNow));
+        var group=Fish.InPool(Pool(DateTime.Now.Hour)).Where(id=>Catalog.Fish[id].Tier==Tier).ToArray();
+        var fresh=Rod==10?group.Where(id=>!s.Book.Any(c=>c.Id==id)).ToArray():group;
+        var candidates=fresh.Length==0?group:fresh;
+        Id=candidates[Rng.Next(candidates.Length)];
         var f=Catalog.Fish[Id];
         MM=Rng.Next(f.MinMM,f.MaxMM+1);
         Size=(MM-f.MinMM)/(double)(f.MaxMM-f.MinMM);
@@ -171,7 +203,7 @@ class Encounter {
         get {
             double duration=new[]{1.35,1.04,.94,.85,.78}[Tier]-Size*.055;
             duration/=1+.08*timingHits;
-            return duration*(Rod==6?1.25:1);
+            return duration*(Rod==6?1.25:1)/Speed;
         }
     }
     public double RingRadius=>32-2.5*timingHits;
@@ -179,7 +211,7 @@ class Encounter {
     public double Zone=>Phase+Attempt*2.4;
     public double Angle=>Zone-(Tier>=2&&Attempt%2==1?-1:1)*Offset*RadiansPerOffset;
     public double Radius=>Mode==1?new[]{44,35,32,30,28}[Tier]-1.5*Size+(Rod==7?14:4*Assist):new[]{31,25,22.5,20,18}[Tier]-Size+2*Assist;
-    public double Life=>new[]{1.40,1.15,1.02,.94,.86}[Tier]-.05*Size+.085*Foam;
+    public double Life=>(new[]{1.40,1.15,1.02,.94,.86}[Tier]-.05*Size+.085*Foam)/Speed;
     public Point Target {
         get {
             if(Mode==0) return new Point(204+new[]{0,-1,.75,-.45,1}[Attempt%5]*(Tier==0?0:52+15*Tier)*(Phase<PI?1:-1),104);
@@ -187,7 +219,7 @@ class Encounter {
                 double level=Tier+Size*.4, t=Age/Life;
                 return new Point(bubbleX+(7+3*level)*Sin((4+.95*level)*t),130-51*t);
             }
-            double a=Age*(new[]{1.12,1.46,1.56,1.63,1.70}[Tier]+.075*Size);
+            double a=Age*Speed*(new[]{1.12,1.46,1.56,1.63,1.70}[Tier]+.075*Size);
             double sweep=a+Phase+.16*Sin(a*2.3+Phase)+(Tier==0?0:(.09+.012*Tier)*Sin(3.2*a+Phase));
             return new Point(204+106*Sin(sweep)+24*Sin(a*1.75),106+29*Cos(a*1.55+Phase)+8*Sin(a*3.1));
         }

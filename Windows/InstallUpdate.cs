@@ -135,7 +135,8 @@ partial class Deskpond {
             }
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
-    bool CanInstall=>!game.IsVisible && !storeBuild;
+    bool CanRestart=>bossWindow==null && !game.IsVisible;
+    bool CanInstall=>CanRestart && !storeBuild;
     async void InstallUpdate() {
         if(storeBuild||installing||pendingUpdate==null||available!=pendingUpdate.version) return;
         if(!CanInstall) {MessageBox.Show("Return to the lake to update.","Deskpond");return;}

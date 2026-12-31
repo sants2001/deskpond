@@ -67,6 +67,12 @@ extension Board {
             color(0x080b24).withAlphaComponent(0.69).setFill()
             bounds.fill()
             drawDial(game)
+            let context = NSGraphicsContext.current!.cgContext
+            context.saveGState()
+            context.translateBy(x: 312 + round(3*sin(time*1.7)), y: 144 + round(2*cos(time*2.3)))
+            context.scaleBy(x: -1.8, y: 1.8)
+            pixels(-17,-11,1) { drawFish(game.fish.species) }
+            context.restoreGState()
         } else if game.mode == .chase {
             drawLine(to: game.lure, radius: game.radius)
             drawSwimmer(game, hooked: hooked)
@@ -90,8 +96,10 @@ extension Board {
         label(game.fish.grade.name + (game.practice ? " ›" : ""), 248, 14, 13, game.fish.grade.color, .center)
         if game.practice {
             buttons.append((badge, .nextTier))
-            caption("PRACTICE", 20, 40, 10, color(mint), weight: .bold)
         }
+        let current = game.current == .calm ? "" : game.current.name.uppercased()
+        let badgeText = game.practice ? "PRACTICE  " + current : current
+        if !badgeText.isEmpty { caption(badgeText, 20, 40, 10, color(mint), weight: .bold) }
         buttons.append((NSRect(x: 367, y: 3, width: 38, height: 36), .close))
     }
 
@@ -439,7 +447,7 @@ extension Board {
                 sparkle(x, y, 3, 0xf3fff0)
             }
         }
-        pixels(Int(p.x) - 8, Int(p.y - r) - 13, 2) { bobber(4, 8, save.activeFloat.info.tint) }
+        pixels(Int(p.x) - 10, Int(p.y - r) - 16, 2) { lineFloat(5,10,save.activeFloat) }
         if !held {
             pixels(Int(p.x) - 9, Int(p.y) - 6, 2) {
                 sprite(["..#...#..", ".##...##.", "#########", ".##...##.", "..#...#.."], ["#": 0xffe8a0])
@@ -449,11 +457,12 @@ extension Board {
 
 }
 
-func ripple(_ t: Double) {
+func ripple(_ t: Double, boss: Tide? = nil) {
+    let accent = boss.map { [0xff538a, 0xff9a24, 0x48ffbf][$0.rawValue] }
     let context = NSGraphicsContext.current!.cgContext
     let pool = NSBezierPath(ovalIn: NSRect(x: 5, y: 10, width: 134, height: 50))
     NSGradient(colors: [color(0xa8ffff).withAlphaComponent(0.015),
-                        color(0x0487be).withAlphaComponent(0.10),
+                        color(accent ?? 0x0487be).withAlphaComponent(boss == nil ? 0.10 : 0.23),
                         color(0xd2ffff).withAlphaComponent(0.02)])!.draw(in: pool, angle: 90)
     context.saveGState()
     context.translateBy(x: 72 + 23 * sin(t * 1.8), y: 35 + 4 * cos(t * 3.6))
@@ -474,7 +483,7 @@ func ripple(_ t: Double) {
         let depth = 1 - phase * 0.52
         let edges: [(CGFloat, CGFloat, Int, CGFloat)] = [
             (3.5, 3.8, 0x053852, 0.15), (2.4, 1.5, 0x053452, 0.50),
-            (0.9, 2.6, 0x5de5ff, 0.34), (0, 1.1, 0xe4ffff, 0.72),
+            (0.9, 2.6, accent ?? 0x5de5ff, boss == nil ? 0.34 : 0.97), (0, 1.1, 0xe4ffff, 0.72),
             (-1.2, 0.8, 0x075f94, 0.23)
         ]
         for (offset, thickness, tint, opacity) in edges {
@@ -495,6 +504,51 @@ func ripple(_ t: Double) {
             context.strokePath()
         }
         context.restoreGState()
+    }
+    if let boss, t<2.2 {
+        let u = t/2.2
+        context.saveGState()
+        context.setAlpha(min(1,(1-u)*4))
+        switch boss {
+        case .morning:
+            for i in 0...9 {
+                let a=Double(i)*2.4+u
+                let x=72+Int(43*u*cos(a)),y=35+Int(12*u*sin(a))
+                let r=Int(3+u*Double(i+6))
+                oval(x,y,r,r/2,0x352045)
+                oval(x-2,y-1,r/2,r/4,0x6c386e)
+            }
+        case .afternoon:
+            let x=125-Int(103*u), y=40+Int(3*cos(7*u))
+            let h=Int(22*sin(.pi*u))
+            shape(ink,[(x-14,y),(x-4,y-h+3),(x+6,y-h),(x+4,y-h/3),(x+10,y)])
+            shape(0x628baa,[(x-11,y-1),(x-3,y-h+5),(x+3,y-h+2),(x,y-1)])
+            line(x-12,y,x+15,y,light)
+            for j in 0...4 { tile(x+8+j*4,y+Int(sin(t*7+Double(j))*3),3,1,gold) }
+        case .night:
+            for i in 0...2 {
+                let x=54+i*20
+                oval(x,14-i%2*6,16,8,0x364365)
+                oval(x-3,11-i%2*6,12,6,0x546592)
+            }
+            if (0.34...0.74).contains(u) {
+                for d in -1...1 {
+                    let c=d==0 ? light:mint
+                    line(79+d,14,66+d,30,c);line(66+d,30,75+d,30,c);line(75+d,30,63+d,45,c)
+                }
+                sparkle(63,44,3,light)
+            }
+        }
+        context.restoreGState()
+        if t<1.75 {return}
+    }
+    if let accent {
+        let y = 8 + Int(sin(t * 3) * 2)
+        pixels(59, y, 2) {
+            sprite(["......#......", ".....#*#.....", ".#..#*+*#..#.", "#*##*+++*##*#", "#+*+++*+++*+#",
+                    ".#***+++***#.", ".#+++++++++#.", "..#########.."], ["#": 0x141432, "*": accent, "+": 0xffedac])
+        }
+        return
     }
     for i in 0..<5 {
         let p = (t * 0.94 + Double(i) * 0.23).truncatingRemainder(dividingBy: 1)
